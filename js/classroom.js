@@ -546,7 +546,7 @@ ${transcript}${shown ? `\nAlready on your board:\n${shown}` : ''}`;
     meter = createMeter();
     live = new LiveSession({
       session: {
-        model: 'gpt-live-1',
+        model: 'gpt-live-1.1',
         instructions,
         audio: { output: { voice: ALTS[state.alt].voice } },
         delegation: {
