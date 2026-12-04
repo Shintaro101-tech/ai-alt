@@ -125,7 +125,9 @@ function readTiming(slide) {
   return kids(kid(seq, 'p', 'childTnLst'), 'p', 'par').map((par) => {
     const gctn = kid(par, 'p', 'cTn');
     const conds = kids(kid(gctn, 'p', 'stCondLst'), 'p', 'cond');
-    const auto = !conds.some((c) => c.getAttribute('delay') === 'indefinite');
+    // A click waits ("indefinite"). An animation that starts by itself when the slide opens is
+    // written by PowerPoint as "indefinite" plus "when the slide begins" (onBegin).
+    const auto = conds.some((c) => c.getAttribute('evt') === 'onBegin') || !conds.some((c) => c.getAttribute('delay') === 'indefinite');
     const effects = [];
     for (const ctn of all(par, 'p', 'cTn')) {
       const cls = ctn.getAttribute('presetClass');
@@ -446,7 +448,8 @@ function effectForBrowser(e, boxes) {
 
 // Reads every slide: what each click shows, how it animates, sounds, text and notes.
 // Returns { aspect, slides: [{ number, title, text, notes, transition, clicks, sounds,
-// transitionSound, part, states }], skippedSounds } — `states` are the slide XMLs to draw.
+// transitionSound, part, states, skipped }], skippedSounds } — `states` are the slide XMLs to draw,
+// `skipped` the names of that slide's sounds that can't be played in a browser.
 export async function readDeck(pkg) {
   const presPart = 'ppt/presentation.xml';
   const pres = parse(await pkg.read(presPart));
@@ -478,7 +481,9 @@ export async function readDeck(pkg) {
     const { start, clicks } = clickSteps(groups);
     const states = visibility(start, clicks).map((v) => stateXml(xml, v.shapes, v.paras));
     const boxes = shapeBoxes(doc, layout, master, W, H);
-    const { sounds, transition } = await slideSounds(pkg, part, doc, groups, relMap, audio, skipped);
+    const mine = new Set();
+    const { sounds, transition } = await slideSounds(pkg, part, doc, groups, relMap, audio, mine);
+    for (const n of mine) skipped.add(n);
     slides.push({
       number: i + 1,
       title: slideTitle(doc),
@@ -490,6 +495,7 @@ export async function readDeck(pkg) {
       transitionSound: transition,
       part,
       states,
+      skipped: [...mine],
     });
   }
   return { aspect: Math.round((W / H) * 1e5) / 1e5, slides, skippedSounds: [...skipped] };

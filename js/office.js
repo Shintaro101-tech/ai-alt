@@ -27,13 +27,13 @@ export async function engineSaved() {
   } catch { return false; }
 }
 
-async function fetchSaved(name, onBytes) {
+async function fetchSaved(name, onBytes, signal) {
   const url = ENGINE + name;
   let cache = null;
   try { cache = await caches.open(CACHE); } catch { /* private mode etc. */ }
   const hit = cache && await cache.match(url);
   if (hit) { const b = await hit.arrayBuffer(); onBytes(b.byteLength, true); return b; }
-  const res = await fetch(url);
+  const res = await fetch(url, { signal });
   if (!res.ok) throw new Error(`変換の部品をダウンロードできませんでした（${res.status}）`);
   const reader = res.body.getReader();
   const parts = [];
@@ -51,18 +51,27 @@ async function fetchSaved(name, onBytes) {
 const gunzip = (buf) => new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const race = (p, ms) => Promise.race([p.then((x) => x ?? true, () => null), wait(ms).then(() => null)]);
+const cancelled = () => new DOMException('cancelled', 'AbortError');
+// p, but rejected as soon as signal is aborted (p itself keeps going).
+const unlessAborted = (p, signal) => (!signal ? p : new Promise((ok, fail) => {
+  if (signal.aborted) { fail(cancelled()); return; }
+  signal.addEventListener('abort', () => fail(cancelled()), { once: true });
+  p.then(ok, fail);
+}));
 
 let enginePromise = null;
+let engineStop = null; // aborts the engine's download and start ("中止する")
 
 // Downloads (or takes from storage) and starts LibreOffice. progress({ phase, loaded, total, fromCache }).
-async function startEngine(progress) {
+async function startEngine(progress, signal) {
   const total = FILES.reduce((s, f) => s + f.size, 0);
   let loaded = 0, allCached = true;
   const bufs = await Promise.all(FILES.map((f) => fetchSaved(f.name, (n, cached) => {
     loaded += n;
     allCached &&= cached;
     progress({ phase: 'download', loaded: Math.min(loaded, total), total, fromCache: cached });
-  })));
+  }, signal)));
+  if (signal.aborted) throw cancelled();
   progress({ phase: 'start', fromCache: allCached });
   const [wasm, data, reg, bold] = await Promise.all(bufs.map(gunzip));
   const { WorkerBrowserConverter } = await import(ENGINE + 'browser.js');
@@ -72,6 +81,7 @@ async function startEngine(progress) {
   const warm = new Uint8Array(await (await fetch(ENGINE + 'warmup.pptx')).arrayBuffer());
   const make = async () => {
     for (let i = 0; i < 6; i++) {
+      if (signal.aborted) throw cancelled();
       const c = new WorkerBrowserConverter({
         sofficeJs: ENGINE + 'soffice.js', sofficeWorkerJs: ENGINE + 'soffice.worker.js', sofficeWasm: wasmUrl, sofficeData: dataUrl,
         browserWorkerJs: ENGINE + 'browser.worker.global.js',
@@ -83,6 +93,8 @@ async function startEngine(progress) {
       // (Measured: 1.5 s works best; shorter or longer both freeze more often later.)
       await wait(1500);
       const ok = await race(c.renderPagePreviews(warm.slice(), { inputFormat: 'pptx' }, { width: 320 }), 4000);
+      // Cancelled meanwhile: don't leave this one running in the background.
+      if (signal.aborted) { kill(c); throw cancelled(); }
       if (ok) return c;
       kill(c);
     }
@@ -111,11 +123,15 @@ function kill(c) {
 // transitionSound, steps: [jpeg data URL] }], skippedSounds }.
 // only: a Set of slide numbers to convert (the others are left out), e.g. slides fixed in PowerPoint.
 export async function convertPptx(file, progress, signal, only = null) {
-  const stop = () => { if (signal?.aborted) throw new DOMException('cancelled', 'AbortError'); };
+  const stop = () => { if (signal?.aborted) throw cancelled(); };
   if (!canConvertHere()) throw new Error('このブラウザでは PowerPoint を変換できません。Google Chrome で開くか、PDF で書き出して入れてください。');
 
-  enginePromise ||= startEngine((p) => progress({ ...p }));
-  enginePromise.catch(() => { enginePromise = null; });
+  if (!enginePromise) {
+    engineStop = new AbortController();
+    enginePromise = startEngine((p) => progress({ ...p }), engineStop.signal);
+  }
+  const starting = enginePromise;
+  starting.catch(() => { if (enginePromise === starting) enginePromise = null; });
 
   progress({ phase: 'read' });
   const pkg = await openPptx(await file.arrayBuffer());
@@ -128,7 +144,7 @@ export async function convertPptx(file, progress, signal, only = null) {
   progress({ phase: 'plan', slides: deck.slides.filter(wanted).length, pages });
   stop();
 
-  const engine = await enginePromise;
+  const engine = await unlessAborted(enginePromise, signal);
   stop();
   const steps = deck.slides.map((s) => new Array(s.states.length));
   const stats = { build: 0, render: 0, encode: 0, restarts: 0, pages };
@@ -157,8 +173,9 @@ export async function convertPptx(file, progress, signal, only = null) {
       // more on each retry in case this computer is just slow.
       const limit = Math.max(1500 + c.states.length * 300 + input.length / 1e4, slowest * c.states.length * 5) * 2 ** Math.min(attempt - 1, 3);
       const t1 = performance.now();
-      const r = await race(engine.conv.renderPagePreviews(input.slice(), { inputFormat: 'pptx' }, { width: WIDTH }), limit);
-      if (Array.isArray(r) && r.length) {
+      const r = await race(unlessAborted(engine.conv.renderPagePreviews(input.slice(), { inputFormat: 'pptx' }, { width: WIDTH }), signal), limit);
+      // Fewer pictures than asked for: try again; in the end take what came (the gaps are filled below).
+      if (Array.isArray(r) && r.length && (r.length >= c.states.length || attempt >= 3)) {
         slowest = Math.max(slowest, (performance.now() - t1) / c.states.length);
         stats.render += performance.now() - t;
         return r;
@@ -168,6 +185,7 @@ export async function convertPptx(file, progress, signal, only = null) {
       progress({ phase: 'restart' });
       kill(engine.conv);
       engine.conv = await engine.make();
+      if (signal?.aborted) { kill(engine.conv); return null; }
     }
     throw new Error(`${deck.slides[c.slide].number}枚目のスライドを変換できませんでした`);
   };
@@ -189,14 +207,19 @@ export async function convertPptx(file, progress, signal, only = null) {
   // Free the memory LibreOffice uses (the downloaded parts stay saved in the browser).
   kill(engine.conv);
   enginePromise = null;
+  engineStop = null;
 
   const slides = deck.slides.map((s, i) => {
     if (!wanted(s)) return null;
-    const { part, states, ...rest } = s;
-    const got = steps[i].filter(Boolean);
+    const { part, states, skipped, ...rest } = s;
+    // A picture LibreOffice didn't give: show the one before (or after) it, so the
+    // animations and sounds still belong to the right clicks.
+    const got = [...steps[i]];
+    for (let k = 0; k < got.length; k++) got[k] ||= got[k - 1] || got.find(Boolean);
     return { ...rest, steps: got, clicks: s.clicks.slice(0, Math.max(0, got.length - 1)) };
   }).filter(Boolean);
-  return { name: file.name.replace(/\.pptx$/i, ''), aspect: deck.aspect, slides, skippedSounds: deck.skippedSounds };
+  const skippedSounds = [...new Set(deck.slides.filter(wanted).flatMap((s) => s.skipped || []))];
+  return { name: file.name.replace(/\.pptx$/i, ''), aspect: deck.aspect, slides, skippedSounds };
 }
 
 // The slides of a .pptx without drawing them (fast): [{ number, title, text }].
@@ -206,6 +229,8 @@ export async function outlinePptx(file) {
 }
 
 export function cancelEngine() {
+  engineStop?.abort();
+  engineStop = null;
   enginePromise?.then((e) => kill(e.conv)).catch(() => {});
   enginePromise = null;
 }

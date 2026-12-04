@@ -93,7 +93,9 @@ def read_timing(slide_el):
     for par in seq.findall('p:childTnLst/p:par', NS):
         gctn = par.find('p:cTn', NS)
         conds = gctn.findall('p:stCondLst/p:cond', NS) if gctn is not None else []
-        auto = not any(c.get('delay') == 'indefinite' for c in conds)
+        # A click waits ("indefinite"); an animation that starts by itself when the slide opens is
+        # written as "indefinite" plus "when the slide begins" (onBegin).
+        auto = any(c.get('evt') == 'onBegin' for c in conds) or not any(c.get('delay') == 'indefinite' for c in conds)
         effects = []
         for ctn in par.iter(P + 'cTn'):
             cls = ctn.get('presetClass')
