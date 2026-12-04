@@ -8,7 +8,8 @@ import { ALTS, avatarHTML, altKey } from './avatars.js';
 import { LEVELS, LEVEL_KEYS, levelKey } from './levels.js';
 import { getLesson, saveLesson, blankSlide } from './store.js';
 import { $, $$, esc, toast, richText, readImage, confirmDialog, openDialog, onDialogClose, uid } from './util.js';
-import { convertPptx, cancelEngine, engineSaved, ENGINE_MB } from './office.js';
+import { convertPptx, cancelEngine, engineSaved, outlinePptx, ENGINE_MB } from './office.js';
+import { tuneHTML, bindTune, stopPreview } from './tune.js';
 
 export async function renderEditor(el, id) {
   const lesson = await getLesson(id);
@@ -31,6 +32,7 @@ export async function renderEditor(el, id) {
   };
 
   const pics = () => (Array.isArray(lesson.pictures) ? lesson.pictures : []);
+  const tuneOpen = new WeakSet(); // slides whose "adjust" section is open (kept across redraws)
   // A new lesson starts with one empty slide; it is not shown until slides are put in.
   const empty = () => lesson.slides.every((s) => !s.deck && !s.title && !s.body && !s.image);
 
@@ -56,6 +58,7 @@ export async function renderEditor(el, id) {
         </div>
         <div class="mini-screen deck-thumb"><img src="${s.deck.steps[s.deck.steps.length - 1]}" alt=""></div>
       </div>
+      ${tuneHTML(s, tuneOpen.has(s))}
     </article>`;
 
   const slideHTML = (s, i) => s.deck ? deckHTML(s, i) : `
@@ -112,6 +115,7 @@ export async function renderEditor(el, id) {
         <p class="mini muted"><b>PowerPoint（.pptx）はそのまま</b>選べます。アニメーションはクリックごとの画面に分けて、効果音と一緒に再現します（このパソコンの中だけで変換し、外には送りません）。Keynote・Google スライドは、PowerPoint か PDF で書き出してから選んでください。画像（PNG・JPG）を何枚かまとめて選ぶこともできます。この画面にドラッグしても入ります。</p>
         <p class="mini muted">スライドの文字は ALT も読み取ります。各スライドの「ALTへのメモ」に、その場面で ALT にしてほしいことを書いておくと、授業がスムーズになります。</p>
         <input type="file" id="pptFile" accept=".pdf,application/pdf,image/*,.pptx" multiple hidden>
+        ${lesson.slides.some((x) => x.deck) ? `<p class="mini muted">変換された画面が気になるときは、各スライドの「🛠 クリック画面と音を調整」で直せます。文字の位置などは PowerPoint で直してから <button type="button" class="linkish" id="fix">🔄 直した PowerPoint から一部のスライドだけ入れ直す</button> と、ほかのスライドはそのままで入れ替えられます。</p>` : ''}
       </div>
       <div id="slides">${empty() ? '' : lesson.slides.map(slideHTML).join('')}</div>
       <div class="section-head">
@@ -168,6 +172,7 @@ export async function renderEditor(el, id) {
       };
     });
     $('#ppt', el).onclick = () => $('#pptFile', el).click();
+    $('#fix', el)?.addEventListener('click', () => reconvert());
     $('#pptFile', el).onchange = (e) => { const files = [...e.target.files]; e.target.value = ''; importSlides(files); };
 
     $$('.slide-edit', el).forEach((card) => {
@@ -198,6 +203,12 @@ export async function renderEditor(el, id) {
         } catch (err) { toast(err.message, 'error'); }
       });
       $('[data-noimg]', card)?.addEventListener('click', () => { s.image = ''; save(); draw(); });
+      if (s.deck) {
+        bindTune(card, s, {
+          save, redraw: draw, pdfPage, reconvert: () => reconvert(i),
+          setOpen: (open) => (open ? tuneOpen.add(s) : tuneOpen.delete(s)),
+        });
+      }
     });
   };
 
@@ -266,9 +277,100 @@ export async function renderEditor(el, id) {
       body: '',
       image: '',
       note: x.notes || '',
-      deck: { steps: x.steps, clicks: x.clicks || [], transition: Boolean(x.transition), text: x.text || '', aspect: raw.aspect || 16 / 9, sounds: x.sounds || [], transitionSound: x.transitionSound || null },
+      deck: toDeck(x, raw.aspect),
     }));
     await addSlides(raw.name || file.name, slides);
+  }
+
+  // Slides the teacher fixed in PowerPoint: only those are converted again and put in place
+  // of the old ones (titles and ALT notes stay). pre = the slide whose button was pressed.
+  async function reconvert(pre = null) {
+    const file = await pickFile('.pptx');
+    if (!file) return;
+    if (!/\.pptx$/i.test(file.name)) { toast('PowerPoint（.pptx）を選んでください', 'error'); return; }
+    let outline;
+    try {
+      outline = await outlinePptx(file);
+    } catch (err) {
+      toast(`PowerPoint を読み込めませんでした：${err.message}`, 'error');
+      return;
+    }
+    const pairs = await chooseFixed(file.name, outline, pre);
+    if (!pairs?.length) return;
+    const ctl = new AbortController();
+    const screen = convertScreen(file.name, () => ctl.abort());
+    let raw;
+    try {
+      raw = await convertPptx(file, screen.update, ctl.signal, new Set(pairs.map((p) => p.number)));
+    } catch (err) {
+      if (err.name !== 'AbortError') {
+        console.error(err);
+        toast(`PowerPoint を読み込めませんでした：${err.message}`, 'error');
+      }
+      return;
+    } finally {
+      screen.done();
+    }
+    if (raw.skippedSounds?.length) toast(`再生できない形式の音声は省きました（${raw.skippedSounds.join('、')}）`, 'info');
+    let n = 0;
+    for (const p of pairs) {
+      const x = raw.slides.find((y) => y.number === p.number);
+      const s = lesson.slides[p.target];
+      if (!x || !s) continue;
+      s.deck = toDeck(x, raw.aspect);
+      s.image = '';
+      if (!s.note && x.notes) s.note = x.notes;
+      if (!s.title) s.title = x.title || `Slide ${x.number}`;
+      n++;
+    }
+    save();
+    draw();
+    toast(`${n}枚のスライドを入れ直しました`, 'success');
+  }
+
+  // Which PowerPoint slides were fixed, and which lesson slide each one replaces.
+  function chooseFixed(name, outline, pre) {
+    const norm = (t) => (t || '').replace(/\s+/g, '');
+    const guess = (o) => {
+      const same = lesson.slides.findIndex((s) => s.deck && norm(s.deck.text) && norm(s.deck.text) === norm(o.text));
+      return same >= 0 ? same : Math.min(o.number - 1, lesson.slides.length - 1);
+    };
+    const targets = outline.map(guess);
+    let checked = pre == null ? -1 : targets.indexOf(pre);
+    if (pre != null && checked < 0 && outline[pre]) { checked = pre; targets[pre] = pre; }
+    const label = (s, i) => `スライド ${i + 1}：${(s.title || firstLine(s.deck?.text || s.body || '') || '').slice(0, 30)}`;
+    return new Promise((resolve) => {
+      let result = null;
+      const dlg = openDialog(`
+        <form class="form fix-pick">
+          <h2>🔄 直したスライドを入れ直す</h2>
+          <p class="mini muted"><b>${esc(name)}</b> の中で、PowerPoint で直したスライドにチェックを入れてください。右は、入れ替える AI-ALT のスライドです（見出しと ALT へのメモはそのまま残ります）。</p>
+          <div class="fix-list">
+            ${outline.map((o, r) => `
+              <div class="fix-row">
+                <label><input type="checkbox" name="n" value="${r}" ${r === checked ? 'checked' : ''}>
+                  <span><b>${o.number}枚目</b> ${esc((o.title || firstLine(o.text) || '').slice(0, 40))}</span></label>
+                <span class="fix-arrow">→</span>
+                <select data-r="${r}" aria-label="入れ替える AI-ALT のスライド">
+                  ${lesson.slides.map((s, i) => `<option value="${i}" ${i === targets[r] ? 'selected' : ''}>${esc(label(s, i))}</option>`).join('')}
+                </select>
+              </div>`).join('')}
+          </div>
+          <div class="actions">
+            <button type="button" class="btn btn-ghost" data-close>キャンセル</button>
+            <button class="btn btn-primary">選んだスライドを入れ直す</button>
+          </div>
+        </form>`, {
+        onSubmit: (fd, form) => {
+          const rows = fd.getAll('n').map(Number);
+          if (!rows.length) { toast('入れ直すスライドにチェックを入れてください'); return false; }
+          result = rows.map((r) => ({ number: outline[r].number, target: +$(`select[data-r="${r}"]`, form).value }));
+          return true;
+        },
+      });
+      $('.fix-row input:checked', dlg)?.closest('.fix-row').scrollIntoView({ block: 'center' });
+      onDialogClose(dlg, () => resolve(result));
+    });
   }
 
   async function addSlides(name, slides) {
@@ -315,7 +417,22 @@ export async function renderEditor(el, id) {
   }, on);
 
   draw();
-  return () => { clearTimeout(timer); drop.abort(); el.classList.remove('drop-on'); };
+  return () => { clearTimeout(timer); drop.abort(); stopPreview(); el.classList.remove('drop-on'); };
+}
+
+const toDeck = (x, aspect) => ({
+  steps: x.steps, clicks: x.clicks || [], transition: Boolean(x.transition), text: x.text || '',
+  aspect: aspect || 16 / 9, sounds: x.sounds || [], transitionSound: x.transitionSound || null,
+});
+
+// Lets the teacher choose one file (from a button press).
+function pickFile(accept) {
+  return new Promise((resolve) => {
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept });
+    input.onchange = () => resolve(input.files[0] || null);
+    input.oncancel = () => resolve(null);
+    input.click();
+  });
 }
 
 // ------------------------------------------------------------------ PDF and pictures → slides
@@ -331,7 +448,7 @@ const deckSlide = (src, aspect, text, title) => ({
 });
 const firstLine = (text) => (text.split('\n').map((l) => l.trim()).find(Boolean) || '').slice(0, 60);
 
-async function pdfToSlides(file, set) {
+async function loadPdfjs() {
   let pdfjs;
   try {
     pdfjs = await import(PDFJS);
@@ -339,32 +456,71 @@ async function pdfToSlides(file, set) {
     throw new Error('PDF を読む部品をダウンロードできませんでした。インターネットにつながっているか確認してください。');
   }
   pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+  return pdfjs;
+}
+
+// One PDF page → { src: JPEG data URL, aspect, text }.
+async function renderPdfPage(page) {
+  const one = page.getViewport({ scale: 1 });
+  const scale = Math.min(WIDTH / one.width, WIDTH / one.height * 1.4);
+  const vp = page.getViewport({ scale });
+  const c = document.createElement('canvas');
+  c.width = Math.round(vp.width);
+  c.height = Math.round(vp.height);
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: g, viewport: vp }).promise;
+  const text = (await page.getTextContent()).items
+    .map((it) => (it.str || '') + (it.hasEOL ? '\n' : ' ')).join('')
+    .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  page.cleanup();
+  return { src: c.toDataURL('image/jpeg', 0.85), aspect: one.width / one.height, text };
+}
+
+async function pdfToSlides(file, set) {
+  const pdfjs = await loadPdfjs();
   const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
   const slides = [];
   try {
     for (let n = 1; n <= doc.numPages; n++) {
       set(n, doc.numPages);
-      const page = await doc.getPage(n);
-      const one = page.getViewport({ scale: 1 });
-      const scale = Math.min(WIDTH / one.width, WIDTH / one.height * 1.4);
-      const vp = page.getViewport({ scale });
-      const c = document.createElement('canvas');
-      c.width = Math.round(vp.width);
-      c.height = Math.round(vp.height);
-      const g = c.getContext('2d');
-      g.fillStyle = '#fff';
-      g.fillRect(0, 0, c.width, c.height);
-      await page.render({ canvasContext: g, viewport: vp }).promise;
-      const text = (await page.getTextContent()).items
-        .map((it) => (it.str || '') + (it.hasEOL ? '\n' : ' ')).join('')
-        .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-      slides.push(deckSlide(c.toDataURL('image/jpeg', 0.85), one.width / one.height, text, firstLine(text) || `Slide ${n}`));
-      page.cleanup();
+      const { src, aspect, text } = await renderPdfPage(await doc.getPage(n));
+      slides.push(deckSlide(src, aspect, text, firstLine(text) || `Slide ${n}`));
     }
   } finally {
     doc.destroy();
   }
   return slides;
+}
+
+// One page of a PDF as a picture (asks which page when there are several). null = cancelled.
+async function pdfPage(file) {
+  const pdfjs = await loadPdfjs();
+  const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+  try {
+    let n = 1;
+    if (doc.numPages > 1) {
+      n = await new Promise((resolve) => {
+        let pick = null;
+        const dlg = openDialog(`
+          <form class="form">
+            <h2>📄 何ページ目を使いますか？</h2>
+            <p class="mini muted">${esc(file.name)}（全 ${doc.numPages} ページ）</p>
+            <label>ページ <input type="number" name="page" min="1" max="${doc.numPages}" value="1" required></label>
+            <div class="actions">
+              <button type="button" class="btn btn-ghost" data-close>キャンセル</button>
+              <button class="btn btn-primary">このページにする</button>
+            </div>
+          </form>`, { onSubmit: (fd) => { pick = Math.max(1, Math.min(doc.numPages, Math.round(+fd.get('page') || 1))); } });
+        onDialogClose(dlg, () => resolve(pick));
+      });
+      if (!n) return null;
+    }
+    return (await renderPdfPage(await doc.getPage(n))).src;
+  } finally {
+    doc.destroy();
+  }
 }
 
 async function imagesToSlides(files, set) {

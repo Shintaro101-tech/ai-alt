@@ -109,7 +109,8 @@ function kill(c) {
 // Converts a .pptx file. progress(info) is called often; see the editor's progress screen.
 // Returns { name, aspect, slides: [{ number, title, text, notes, transition, clicks, sounds,
 // transitionSound, steps: [jpeg data URL] }], skippedSounds }.
-export async function convertPptx(file, progress, signal) {
+// only: a Set of slide numbers to convert (the others are left out), e.g. slides fixed in PowerPoint.
+export async function convertPptx(file, progress, signal, only = null) {
   const stop = () => { if (signal?.aborted) throw new DOMException('cancelled', 'AbortError'); };
   if (!canConvertHere()) throw new Error('このブラウザでは PowerPoint を変換できません。Google Chrome で開くか、PDF で書き出して入れてください。');
 
@@ -120,9 +121,11 @@ export async function convertPptx(file, progress, signal) {
   const pkg = await openPptx(await file.arrayBuffer());
   const deck = await readDeck(pkg);
   if (!deck.slides.length) throw new Error('スライドが見つかりませんでした');
-  const list = chunks(deck);
+  const wanted = (s) => !only || only.has(s.number);
+  if (!deck.slides.some(wanted)) throw new Error('選んだスライドが見つかりませんでした');
+  const list = chunks(deck).filter((c) => wanted(deck.slides[c.slide]));
   const pages = list.reduce((s, c) => s + c.states.length, 0);
-  progress({ phase: 'plan', slides: deck.slides.length, pages });
+  progress({ phase: 'plan', slides: deck.slides.filter(wanted).length, pages });
   stop();
 
   const engine = await enginePromise;
@@ -188,11 +191,18 @@ export async function convertPptx(file, progress, signal) {
   enginePromise = null;
 
   const slides = deck.slides.map((s, i) => {
+    if (!wanted(s)) return null;
     const { part, states, ...rest } = s;
     const got = steps[i].filter(Boolean);
     return { ...rest, steps: got, clicks: s.clicks.slice(0, Math.max(0, got.length - 1)) };
-  });
+  }).filter(Boolean);
   return { name: file.name.replace(/\.pptx$/i, ''), aspect: deck.aspect, slides, skippedSounds: deck.skippedSounds };
+}
+
+// The slides of a .pptx without drawing them (fast): [{ number, title, text }].
+export async function outlinePptx(file) {
+  const deck = await readDeck(await openPptx(await file.arrayBuffer()));
+  return deck.slides.map((s) => ({ number: s.number, title: s.title, text: s.text || '' }));
 }
 
 export function cancelEngine() {
