@@ -331,9 +331,10 @@ export async function renderEditor(el, id) {
   // Which PowerPoint slides were fixed, and which lesson slide each one replaces.
   function chooseFixed(name, outline, pre) {
     const norm = (t) => (t || '').replace(/\s+/g, '');
-    const guess = (o) => {
+    // Same text → that slide; otherwise the same place (hidden PowerPoint slides aren't counted).
+    const guess = (o, r) => {
       const same = lesson.slides.findIndex((s) => s.deck && norm(s.deck.text) && norm(s.deck.text) === norm(o.text));
-      return same >= 0 ? same : Math.min(o.number - 1, lesson.slides.length - 1);
+      return same >= 0 ? same : Math.min(r, lesson.slides.length - 1);
     };
     const targets = outline.map(guess);
     let checked = pre == null ? -1 : targets.indexOf(pre);
