@@ -2,8 +2,8 @@
 
 import { ALTS, avatarHTML, altKey } from './avatars.js';
 import { levelKey } from './levels.js';
-import { listLessons, saveLesson, deleteLesson, blankLesson, normalizeLesson, addSample, getLesson } from './store.js';
-import { ensurePasscode, getPasscode } from './api.js';
+import { listLessons, saveLesson, deleteLesson, blankLesson, normalizeLesson, addExample, getLesson, clearAllData } from './store.js';
+import { openKeyDialog, getApiKey } from './api.js';
 import { $, $$, esc, toast, confirmDialog } from './util.js';
 
 export async function renderHome(el) {
@@ -14,9 +14,21 @@ export async function renderHome(el) {
       <header class="top">
         <div class="brand"><span class="logo">AI</span><div><b>AI-ALT</b><small>Your AI Assistant Language Teachers</small></div></div>
         <div class="top-actions">
-          <button class="btn btn-ghost" id="pass">🔒 合言葉${getPasscode() ? '（設定済み）' : ''}</button>
+          <span class="chrome-pill" title="Safari では ALT の声がうまく聞こえないことがあります">💡 推奨ブラウザ：<b>Google Chrome</b></span>
+          <button class="btn ${getApiKey() ? 'btn-ghost' : 'btn-primary'}" id="key">🔑 API キー${getApiKey() ? '（設定済み）' : 'を設定'}</button>
         </div>
       </header>
+
+      ${getApiKey() ? '' : `
+      <section class="card welcome">
+        <h2>はじめに</h2>
+        <ol class="steps-list">
+          <li><b>API キーを設定</b>：AI-ALT は先生ご自身の OpenAI API キーで動きます（料金は OpenAI から直接請求されます）。キーはこのブラウザの中にだけ保存されます。</li>
+          <li><b>レッスンを作る</b>：「＋ 新しいレッスン」で、授業のスライド（PDF か画像）を入れ、ALT に授業の流れを伝えます。</li>
+          <li><b>授業を始める</b>：<b>Google Chrome</b> で開き（Safari では ALT の声が変になることがあります）、マイクとスピーカーを確認してから ALT を呼びます。</li>
+        </ol>
+        <button class="btn btn-primary" id="key2">🔑 API キーを設定する</button>
+      </section>`}
 
       <section class="alts">
         ${Object.entries(ALTS).map(([k, a]) => `
@@ -30,6 +42,7 @@ export async function renderHome(el) {
         <div class="section-head">
           <h2>レッスン</h2>
           <div class="row">
+            <button class="btn btn-ghost" id="sample2" title="例のレッスン（Unit 8）を追加">📘 例</button>
             <button class="btn btn-ghost" id="import">📥 読み込む</button>
             <button class="btn btn-primary" id="new">＋ 新しいレッスン</button>
           </div>
@@ -49,17 +62,36 @@ export async function renderHome(el) {
               <button class="btn btn-ghost" data-del="${esc(l.id)}" title="削除">🗑</button>
             </div>
           </article>`).join('')}</div>`
-        : `<div class="empty"><p>レッスンがありません。</p><button class="btn btn-ghost" id="sample">サンプル（Second Conditional）を追加</button></div>`}
+        : `<div class="empty"><p>レッスンがありません。</p><button class="btn btn-ghost" id="sample">📘 例のレッスン（Unit 8）を追加</button></div>`}
       </section>
-      <p class="mini muted foot">レッスンはこのブラウザに保存されます。別のPCで使うときや保管には「📤 書き出す」でファイルにしてください。</p>
+      <p class="mini muted foot">レッスンと API キーは、このブラウザの中にだけ保存されます。別のPCで使うときや保管には「📤 書き出す」でレッスンをファイルにしてください。<br>
+        <button class="linklike" id="wipe">🗑 このブラウザの AI-ALT のデータをすべて削除</button></p>
       <input type="file" id="file" accept="application/json,.json" hidden>`;
 
-    $('#pass', el).onclick = async () => { if (await ensurePasscode('', true)) { toast('合言葉を保存しました', 'success'); draw(); } };
+    const keyDialog = async () => { if (await openKeyDialog()) toast('API キーを保存しました', 'success'); draw(); };
+    $('#key', el).onclick = keyDialog;
+    $('#key2', el)?.addEventListener('click', keyDialog);
+    $('#wipe', el).onclick = async () => {
+      if (!(await confirmDialog('このブラウザに保存した AI-ALT のデータ（API キー・すべてのレッスン・マイクや音量の設定）を削除しますか？ 元に戻せません。残したいレッスンは先に「📤 書き出す」でファイルにしてください。', 'すべて削除'))) return;
+      try {
+        await clearAllData();
+        try { localStorage.setItem('aialt:seeded', '1'); } catch {}
+        toast('このブラウザの AI-ALT のデータを削除しました', 'success');
+      } catch (err) { toast(`削除できませんでした：${err.message}`, 'error'); }
+      draw();
+    };
     $('#new', el).onclick = async () => {
       const l = await saveLesson(blankLesson());
       location.hash = `#/edit/${encodeURIComponent(l.id)}`;
     };
-    $('#sample', el)?.addEventListener('click', async () => { await addSample(); draw(); });
+    const addEx = async (e) => {
+      e.target.disabled = true;
+      e.target.textContent = '読み込み中…';
+      try { await addExample(); } catch (err) { toast(err.message, 'error'); }
+      draw();
+    };
+    $('#sample', el)?.addEventListener('click', addEx);
+    $('#sample2', el).onclick = addEx;
     $('#import', el).onclick = () => $('#file', el).click();
     $('#file', el).onchange = async (e) => {
       const f = e.target.files[0];

@@ -491,3 +491,25 @@ dialog:has(.devcheck) { width: min(520px, 94vw); }
 .net-warn { white-space: nowrap; margin: 4px auto 0; padding: 3px 10px; border-radius: 99px; font-size: .8rem; font-weight: 700; background: #FFF4D6; color: #8A5A00; width: fit-content; cursor: help; }
 .net-warn.bad { background: #FFE1DE; color: #B42318; }
 .net-warn.hide { display: none; }
+
+/* ---------- public edition: API key, welcome, data delete, slide import */
+.welcome { margin-bottom: 20px; }
+.welcome h2 { margin-top: 0; }
+.key-notes { padding-left: 1.2em; margin: 6px 0 10px; }
+.key-notes li { margin-bottom: 4px; }
+.key-now { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; border-radius: 10px; background: rgba(18, 58, 107, .06); margin-bottom: 8px; }
+.key-now code { font-size: .95em; }
+.ng-btn { color: var(--ng); }
+.linklike { background: none; border: 0; padding: 0; margin-top: 8px; color: var(--ng); font: inherit; text-decoration: underline; cursor: pointer; }
+.import-box { border: 2px dashed var(--line); border-radius: 14px; padding: 18px; text-align: center; margin: 8px 0 16px; }
+.import-box p { margin: 6px 0 0; }
+.keyform label.check { flex-wrap: wrap; }
+.keyform label.check small { flex-basis: 100%; }
+.chrome-pill { font-size: .85rem; padding: 6px 12px; border-radius: 999px; background: #FFF4D6; border: 1px solid #F2D27A; white-space: nowrap; }
+.browser-warn { position: sticky; top: 0; z-index: 1000; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 44px 10px 16px; background: var(--ng); color: #fff; font-size: .95rem; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+.browser-warn[hidden] { display: none; }
+.browser-warn .btn { background: #fff; color: var(--ng); border: 0; }
+.browser-warn .bw-close { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: #fff; font-size: 1.2rem; cursor: pointer; }
+@media (max-width: 700px) { .chrome-pill { display: none; } }

@@ -2,3 +2,5 @@
 *.aialt-slides.json
 __pycache__/
 tools/_work/
+node_modules/
+.wrangler/

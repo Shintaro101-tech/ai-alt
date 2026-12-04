@@ -108,3 +108,8 @@ export function readImage(file, max = 1600) {
     reader.readAsDataURL(file);
   });
 }
+
+// Safari (and every browser on iPhone/iPad, which all use Safari's engine) sometimes plays the
+// ALT's voice too high or too low, especially through Bluetooth speakers. Chrome is recommended.
+const UA = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+export const isSafari = /Safari\//.test(UA) && !/Chrome\/|Chromium|Edg\/|OPR\/|Firefox\//.test(UA);

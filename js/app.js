@@ -6,8 +6,8 @@
 import { renderHome } from './home.js';
 import { renderEditor } from './editor.js';
 import { renderClass } from './classroom.js';
-import { seedSample } from './store.js';
-import { $, toast } from './util.js';
+import { seedExample } from './store.js';
+import { $, toast, isSafari } from './util.js';
 
 let cleanup = null;
 
@@ -28,5 +28,25 @@ async function route() {
   }
 }
 
+// A clear warning in Safari: the ALT's voice can come out at the wrong pitch there.
+if (isSafari) {
+  const w = $('#browserWarn');
+  w.innerHTML = `
+    <span>⚠️ <b>Safari では ALT の声が高く・低くなるなど、うまく聞こえないことがあります。Google Chrome で開いてください。</b></span>
+    <button class="btn btn-sm" id="copyUrl">アドレスをコピー</button>
+    <a class="btn btn-sm" href="https://www.google.com/chrome/" target="_blank" rel="noopener">Chrome を入手</a>
+    <button class="bw-close" id="closeWarn" title="閉じる" aria-label="閉じる">✕</button>`;
+  w.hidden = false;
+  $('#copyUrl').onclick = async () => {
+    try { await navigator.clipboard.writeText(location.href.split('#')[0]); toast('アドレスをコピーしました。Chrome に貼り付けて開いてください', 'success'); }
+    catch { toast(location.href.split('#')[0]); }
+  };
+  $('#closeWarn').onclick = () => { w.hidden = true; };
+}
+
 window.addEventListener('hashchange', route);
-seedSample().catch(console.error).finally(route);
+route();
+// The example lesson downloads in the background; the lesson list shows it when it's in.
+seedExample()
+  .then((added) => { if (added && ['', '#', '#/'].includes(location.hash)) route(); })
+  .catch(console.error);

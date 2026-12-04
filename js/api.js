@@ -1,75 +1,120 @@
-// Calls to the relay server (Cloudflare Worker, shared with 洋書トーク).
-// The owner's passcode is asked once and remembered in this browser.
+// Calls to the relay server (Cloudflare Worker) with the teacher's own OpenAI API key.
+//
+// The key is kept only in this browser: in localStorage when the teacher ticks "remember on
+// this computer", otherwise in sessionStorage (gone when the tab is closed). It is sent with
+// each request in the X-OpenAI-Key header; the relay passes it on to OpenAI and keeps nothing.
 
 import { WORKER_URL } from './config.js';
-import { openDialog, onDialogClose, esc } from './util.js';
+import { openDialog, onDialogClose, esc, confirmDialog } from './util.js';
 
-const KEY_PASS = 'aialt:passcode';
-export const getPasscode = () => { try { return localStorage.getItem(KEY_PASS) || ''; } catch { return ''; } };
-export const setPasscode = (p) => { try { p ? localStorage.setItem(KEY_PASS, p) : localStorage.removeItem(KEY_PASS); } catch {} };
+const KEY = 'aialt:apikey';
+// The owner's passcode from before API keys (no longer used).
+try { localStorage.removeItem('aialt:passcode'); } catch {}
+const store = (s) => { try { return s(); } catch { return ''; } };
+export const getApiKey = () => store(() => localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || '');
+export const keyRemembered = () => Boolean(store(() => localStorage.getItem(KEY)));
+export function setApiKey(k, remember = true) {
+  store(() => { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); });
+  if (k) store(() => (remember ? localStorage : sessionStorage).setItem(KEY, k));
+}
+export const forgetApiKey = () => setApiKey('');
+// "sk-proj-…a1b2": enough to recognise the key, not enough to use it.
+export const maskedKey = (k = getApiKey()) => (k ? `${k.slice(0, k.startsWith('sk-proj-') ? 8 : 3)}…${k.slice(-4)}` : '');
 
 const base = () => WORKER_URL.replace(/\/$/, '');
 
-// Returns 'ok' | 'wrong' | 'error:<message>'
-export async function checkPasscode(pass) {
+async function errorText(res) {
+  const j = await res.json().catch(() => ({}));
+  if (res.status === 403 && !j.error?.code) return 'このページのアドレスは中継サーバーに許可されていません。';
+  return j.error?.message || `HTTP ${res.status}`;
+}
+
+// Returns 'ok' or an error message.
+export async function checkApiKey(key) {
   try {
-    const res = await fetch(`${base()}/check`, { headers: { 'X-Passcode': pass } });
-    if (res.ok) return 'ok';
-    if (res.status === 401) return 'wrong';
-    if (res.status === 403) return 'error:このページのアドレスは中継サーバーに許可されていません（README.md を参照）。';
-    const j = await res.json().catch(() => ({}));
-    return `error:${j.error?.message || `HTTP ${res.status}`}`;
+    const res = await fetch(`${base()}/check`, { method: 'POST', headers: { 'X-OpenAI-Key': key } });
+    return res.ok ? 'ok' : await errorText(res);
   } catch (err) {
-    return `error:中継サーバーに接続できませんでした（${err.message}）`;
+    return `中継サーバーに接続できませんでした（${err.message}）。ネットワークを確認してください。`;
   }
 }
 
-// Resolves true once a working passcode is stored.
-export function ensurePasscode(message = '', force = false) {
-  if (getPasscode() && !message && !force) return Promise.resolve(true);
+// The API key dialog: enter a key, or (when one is saved) see it, change it or delete it.
+// Resolves true when a working key is stored.
+export function openKeyDialog(message = '') {
   return new Promise((resolve) => {
     let ok = false;
+    const cur = getApiKey();
     const dlg = openDialog(`
-      <form class="form">
-        <h2>🔒 合言葉</h2>
-        <p class="mini muted">AI-ALT と話すための合言葉です（洋書トークと同じもの）。一度入力すると、このブラウザに記憶されます。</p>
+      <form class="form keyform">
+        <h2>🔑 OpenAI API キー</h2>
+        <p class="mini">AI-ALT は、<b>先生ご自身の OpenAI API キー</b>で動きます。ALT と話した分の料金は、OpenAI からあなたに請求されます。</p>
+        <ul class="mini muted key-notes">
+          <li>キーは<b>このブラウザの中にだけ</b>保存されます。AI-ALT のサーバーには保存されません（OpenAI に渡すときに中継するだけです）。</li>
+          <li>キーは <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI の API キーのページ</a> で作れます（先にクレジットの購入が必要です）。</li>
+          <li>安心のため、AI-ALT 専用のキーを作り、OpenAI の管理画面（Settings → Limits）で<b>月の利用上限</b>を決めておくことをおすすめします。</li>
+        </ul>
+        ${cur ? `<div class="key-now"><span>今のキー：<code>${esc(maskedKey(cur))}</code>${keyRemembered() ? '' : '（このタブを閉じると消えます）'}</span>
+          <button type="button" class="btn btn-ghost btn-sm ng-btn" id="keyDel">🗑 このブラウザから削除</button></div>` : ''}
         ${message ? `<p class="mini ng">${esc(message)}</p>` : ''}
-        <input name="pass" type="password" required autocomplete="current-password" placeholder="合言葉">
-        <p class="mini ng" id="passErr"></p>
+        <input name="key" type="password" ${cur ? '' : 'required'} autocomplete="off" spellcheck="false" placeholder="${cur ? '新しいキーに変えるときだけ入力' : 'sk-…'}">
+        <label class="check"><input type="checkbox" name="remember" ${cur && !keyRemembered() ? '' : 'checked'}> このパソコンに記憶する <small class="muted">（共用のパソコンではチェックを外してください。タブを閉じると消えます）</small></label>
+        <p class="mini ng" id="keyErr"></p>
         <div class="actions">
-          <button type="button" class="btn btn-ghost" data-close>キャンセル</button>
-          <button class="btn btn-primary">OK</button>
+          <button type="button" class="btn btn-ghost" data-close>${cur ? '閉じる' : 'キャンセル'}</button>
+          <button class="btn btn-primary">保存</button>
         </div>
       </form>`, {
-      onOpen: (d) => d.querySelector('input').focus(),
+      onOpen: (d) => d.querySelector('input[name=key]').focus(),
       onSubmit: async (fd, form) => {
-        const pass = String(fd.get('pass')).trim();
+        const key = String(fd.get('key') || '').trim();
+        const remember = fd.get('remember') === 'on';
+        if (!key) {
+          // Only the "remember" box was changed.
+          if (cur) { setApiKey(cur, remember); ok = true; return true; }
+          return false;
+        }
         const btn = form.querySelector('.btn-primary');
         btn.disabled = true;
-        const r = await checkPasscode(pass);
+        btn.textContent = '確認中…';
+        const r = await checkApiKey(key);
         btn.disabled = false;
-        if (r === 'ok') { setPasscode(pass); ok = true; return true; }
-        form.querySelector('#passErr').textContent = r === 'wrong' ? '合言葉が違います。' : r.slice(6);
+        btn.textContent = '保存';
+        if (r === 'ok') { setApiKey(key, remember); ok = true; return true; }
+        form.querySelector('#keyErr').textContent = r;
         return false;
       },
     });
-    onDialogClose(dlg, () => resolve(ok));
+    let deleting = false;
+    dlg.querySelector('#keyDel')?.addEventListener('click', async () => {
+      deleting = true;
+      dlg.close();
+      if (await confirmDialog('このブラウザに保存した API キーを削除しますか？（OpenAI のキー自体は消えません）', '削除')) forgetApiKey();
+      resolve(false);
+    });
+    onDialogClose(dlg, () => { if (!deleting) resolve(ok); });
   });
 }
 
-// POST JSON to the relay. Re-asks the passcode once if it was rejected.
+// Resolves true once a key is stored (asks for one if there is none).
+export function ensureApiKey(message = '') {
+  if (getApiKey() && !message) return Promise.resolve(true);
+  return openKeyDialog(message);
+}
+
+// POST JSON to the relay with the key. Asks for the key again once if OpenAI rejected it.
 export async function relayPost(path, body) {
   const send = () => fetch(`${base()}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Passcode': getPasscode() },
+    headers: { 'Content-Type': 'application/json', 'X-OpenAI-Key': getApiKey() },
     body: JSON.stringify(body),
   });
   let res;
   try {
     res = await send();
     if (res.status === 401) {
-      setPasscode('');
-      if (!(await ensurePasscode('合言葉が違うようです。もう一度入力してください。'))) throw new Error('合言葉が入力されませんでした。');
+      const msg = await errorText(res.clone());
+      if (!(await ensureApiKey(msg))) throw new Error('API キーが入力されませんでした。');
       res = await send();
     }
   } catch (err) {
