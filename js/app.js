@@ -11,6 +11,13 @@ import { $, toast, isSafari } from './util.js';
 
 let cleanup = null;
 
+// ?helper=1 / ?helper=0 turns the Mac PowerPoint helper (tools/変換係をインストール.command) on or off.
+try {
+  const h = new URLSearchParams(location.search).get('helper');
+  if (h === '1') localStorage.setItem('aialt:helper', '1');
+  if (h === '0') localStorage.removeItem('aialt:helper');
+} catch { /* storage blocked */ }
+
 async function route() {
   try { cleanup?.(); } catch {}
   cleanup = null;

@@ -1,12 +1,14 @@
 // Lesson editor: the ALT, the lesson plan the ALT follows, and the slides on the display.
-// Slides come in as a PDF (PowerPoint, Keynote or Google Slides saved as PDF) or as pictures;
-// both are turned into pictures in the browser, and the PDF's text is kept for the ALT.
+// Slides come in as a PowerPoint file (its click animations and sounds are kept: js/office.js
+// converts it in this browser), a PDF (Keynote or Google Slides saved as PDF) or pictures.
+// All become pictures in the browser, and the slides' text is kept for the ALT.
 // Changes are saved automatically.
 
 import { ALTS, avatarHTML, altKey } from './avatars.js';
 import { LEVELS, LEVEL_KEYS, levelKey } from './levels.js';
 import { getLesson, saveLesson, blankSlide } from './store.js';
 import { $, $$, esc, toast, richText, readImage, confirmDialog, openDialog, onDialogClose, uid } from './util.js';
+import { convertPptx, cancelEngine, engineSaved, ENGINE_MB } from './office.js';
 
 export async function renderEditor(el, id) {
   const lesson = await getLesson(id);
@@ -106,8 +108,8 @@ export async function renderEditor(el, id) {
         <h2>授業のスライド</h2>
       </div>
       <div class="import-box">
-        <button class="btn ${empty() ? 'btn-primary' : 'btn-ghost'}" id="ppt">📥 ${empty() ? 'スライドを入れる' : 'スライドを入れ直す・追加する'}（PDF・画像）</button>
-        <p class="mini muted">PowerPoint・Keynote・Google スライドは、<b>PDF で書き出して</b>から選んでください（PowerPoint：ファイル → エクスポート → PDF）。画像（PNG・JPG）を何枚かまとめて選ぶこともできます。この画面にドラッグしても入ります。</p>
+        <button class="btn ${empty() ? 'btn-primary' : 'btn-ghost'}" id="ppt">📥 ${empty() ? 'スライドを入れる' : 'スライドを入れ直す・追加する'}（PowerPoint・PDF・画像）</button>
+        <p class="mini muted"><b>PowerPoint（.pptx）はそのまま</b>選べます。アニメーションはクリックごとの画面に分けて、効果音と一緒に再現します（このパソコンの中だけで変換し、外には送りません）。Keynote・Google スライドは、PowerPoint か PDF で書き出してから選んでください。画像（PNG・JPG）を何枚かまとめて選ぶこともできます。この画面にドラッグしても入ります。</p>
         <p class="mini muted">スライドの文字は ALT も読み取ります。各スライドの「ALTへのメモ」に、その場面で ALT にしてほしいことを書いておくと、授業がスムーズになります。</p>
         <input type="file" id="pptFile" accept=".pdf,application/pdf,image/*,.pptx" multiple hidden>
       </div>
@@ -208,7 +210,7 @@ export async function renderEditor(el, id) {
     if (pptx && !pdf) { importPowerPoint(pptx); return; }
     if (!pdf && !images.length) {
       toast(/\.(ppt|key)$/i.test(files[0]?.name || '')
-        ? 'PowerPoint・Keynote のファイルは、PDF で書き出してから選んでください'
+        ? '古い形式の PowerPoint（.ppt）と Keynote は、PowerPoint（.pptx）か PDF で書き出してから選んでください'
         : 'PDF か画像（PNG・JPG）を選んでください', 'error');
       return;
     }
@@ -227,40 +229,37 @@ export async function renderEditor(el, id) {
     if (slides.length) await addSlides(pdf ? pdf.name : `画像 ${slides.length}枚`, slides);
   }
 
-  // A .pptx: only on a Mac with the PowerPoint helper (tools/変換係をインストール.command), which
-  // keeps the click animations and sounds. Everyone else is asked for a PDF. The helper is only
-  // looked for after the teacher says it is installed, because reaching this computer's own
-  // address makes Chrome ask for permission.
+  // A .pptx: converted in this browser (js/office.js), keeping the click animations and
+  // sounds. On a Mac where the teacher has installed the PowerPoint helper
+  // (tools/変換係をインストール.command) and used it before, PowerPoint itself draws the slides.
   async function importPowerPoint(file) {
-    if (!helperWanted()) {
-      const yes = await new Promise((resolve) => {
-        let ok = false;
-        const dlg = openDialog(`
-          <form class="form">
-            <h2>📥 PowerPoint のファイルです</h2>
-            <p>PowerPoint は、<b>PDF で書き出してから</b>選んでください（ファイル → エクスポート → PDF）。</p>
-            <p class="mini muted">このMacに「変換係」（tools/変換係をインストール.command）を入れてある場合は、アニメーションと効果音つきでそのまま読み込めます。</p>
-            <div class="actions">
-              <button type="button" class="btn btn-ghost" data-yes>変換係を使う</button>
-              <button class="btn btn-primary">OK</button>
-            </div>
-          </form>`);
-        dlg.querySelector('[data-yes]').onclick = () => { ok = true; dlg.close(); };
-        onDialogClose(dlg, () => resolve(ok));
-      });
-      if (!yes) return;
+    let raw = null;
+    if (helperWanted()) {
+      const progress = progressDialog(file.name, 'このMacの PowerPoint が開いて、クリックごとの画面を作ります（自動で閉じます）。1〜2分かかることがあります。');
+      try {
+        raw = await convertWithHelper(file);
+      } catch (err) {
+        toast(`${err.message}（このブラウザの中で変換します）`, 'info');
+      } finally {
+        progress.done();
+      }
     }
-    const progress = progressDialog(file.name, 'PowerPoint が開いて、クリックごとの画面を作ります（自動で閉じます）。1〜2分かかることがあります。');
-    let raw;
-    try {
-      raw = await convertWithHelper(file);
-    } catch (err) {
-      toast(err.message, 'error');
-      return;
-    } finally {
-      progress.done();
+    if (!raw) {
+      const ctl = new AbortController();
+      const screen = convertScreen(file.name, () => ctl.abort());
+      try {
+        raw = await convertPptx(file, screen.update, ctl.signal);
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          console.error(err);
+          toast(`PowerPoint を読み込めませんでした：${err.message}`, 'error');
+        }
+        return;
+      } finally {
+        screen.done();
+      }
+      if (raw.skippedSounds?.length) toast(`再生できない形式の音声は省きました（${raw.skippedSounds.join('、')}）`, 'info');
     }
-    helperWanted(true);
     const slides = raw.slides.map((x) => ({
       id: uid(),
       title: x.title || `Slide ${x.number}`,
@@ -400,6 +399,141 @@ function progressDialog(name, note = '') {
     },
     done() {
       dlg.removeEventListener('cancel', noCancel);
+      dlg.close();
+    },
+  };
+}
+
+// ------------------------------------------------------------------ PowerPoint converted in this browser
+
+// The waiting screen: what's happening now, a moving picture of the slides being made,
+// and about how long is left. Times are estimates that improve as the work goes on.
+const SPEED_GUESS = 4e6;   // bytes/second for the first download, until it's measured
+const START_GUESS = 6;     // seconds to start LibreOffice (with the test run)
+const PAGE_GUESS = 0.5;    // seconds per picture, freezes and restarts included
+const GUESS_WEIGHT = 25;   // the first pictures come fast, before any freeze: trust the guess until about this many are done
+
+export function aboutTime(sec) {
+  if (sec < 8) return 'まもなく完了';
+  if (sec < 60) return `あと約${Math.max(10, Math.round(sec / 5) * 5)}秒`;
+  const half = Math.round(sec / 30) / 2;
+  return `あと約${Math.floor(half)}分${half % 1 ? '半' : ''}`;
+}
+
+function convertScreen(name, onCancel) {
+  const dlg = openDialog(`
+    <form class="form converting pptx-convert">
+      <h2>📥 PowerPoint を変換しています</h2>
+      <p class="conv-file"><b>${esc(name)}</b></p>
+      <div class="conv-anim" aria-hidden="true">
+        <div class="conv-card c1"></div><div class="conv-card c2"></div>
+        <div class="conv-card c3"><img alt=""><span class="conv-spark">✨</span></div>
+      </div>
+      <p class="conv-eta" aria-live="polite">準備しています…</p>
+      <div class="progress determinate"><span></span></div>
+      <ol class="conv-steps">
+        <li data-step="download"><span class="ic"></span><span class="tx">変換の部品を準備</span> <small class="sub"></small></li>
+        <li data-step="read"><span class="ic"></span><span class="tx">スライドとアニメーションを読み取り</span> <small class="sub"></small></li>
+        <li data-step="convert"><span class="ic"></span><span class="tx">クリックごとの画面を作成</span> <small class="sub"></small></li>
+      </ol>
+      <p class="mini muted">変換はこのパソコンの中だけで行い、スライドは外に送られません。終わるまで、このタブを開いたままにしてください。</p>
+      <div class="actions"><button type="button" class="btn btn-ghost" data-cancel>中止する</button></div>
+    </form>`);
+  const noEsc = (e) => e.preventDefault();
+  dlg.addEventListener('cancel', noEsc);
+  const step = (k) => $(`[data-step="${k}"]`, dlg);
+  const mark = (k, state, sub) => {
+    const li = step(k);
+    if (!li) return;
+    li.className = state;
+    if (sub != null) $('.sub', li).textContent = sub;
+  };
+  const st = {
+    t0: performance.now(), cached: null, loaded: 0, total: ENGINE_MB * 1e6, dlStart: performance.now(),
+    startAt: 0, started: false, pages: 0, done: 0, perPage: PAGE_GUESS, restarts: 0,
+  };
+  engineSaved().then((saved) => {
+    if (st.cached === null) st.cached = saved;
+    if (!saved && st.loaded === 0) mark('download', 'now', `はじめての時だけ 約${ENGINE_MB}MB をダウンロードします（次からは数秒）`);
+  });
+  mark('download', 'now', '');
+
+  // Seconds left, from what has been measured so far.
+  const estimate = () => {
+    const now = performance.now();
+    let left = 0;
+    if (!st.cached && st.loaded < st.total) {
+      const secs = (now - st.dlStart) / 1000;
+      const speed = st.loaded > 2e6 && secs > 1 ? st.loaded / secs : SPEED_GUESS;
+      left += (st.total - st.loaded) / speed;
+    }
+    if (!st.started) left += st.startAt ? Math.max(1, START_GUESS - (now - st.startAt) / 1000) : START_GUESS;
+    const pages = st.pages || 30; // until the deck is read
+    left += Math.max(0, pages - st.done) * st.perPage;
+    return left;
+  };
+  // Overall share done, for the bar: download, start, then the pictures.
+  const share = () => {
+    const dl = st.cached ? 0 : 0.35, start = 0.1, conv = 1 - dl - start;
+    let x = 0;
+    x += dl * (st.cached ? 1 : Math.min(1, st.loaded / st.total));
+    x += start * (st.started ? 1 : st.startAt ? Math.min(0.9, (performance.now() - st.startAt) / 1000 / START_GUESS) : 0);
+    x += conv * (st.pages ? st.done / st.pages : 0);
+    return Math.min(0.99, x);
+  };
+  let shown = null;
+  const tick = () => {
+    const sec = estimate();
+    // Count down smoothly; jump only when the new estimate is clearly different.
+    if (shown === null || Math.abs(sec - shown) > Math.max(5, shown * 0.25)) shown = sec;
+    else shown = Math.max(0, shown - 0.5);
+    $('.conv-eta', dlg).textContent = aboutTime(shown);
+    $('.progress span', dlg).style.width = `${Math.round(share() * 100)}%`;
+  };
+  const timer = setInterval(tick, 500);
+  $('[data-cancel]', dlg).onclick = () => { onCancel(); cancelEngine(); };
+
+  return {
+    update(p) {
+      if (p.phase === 'download') {
+        if (p.fromCache) { st.cached = true; mark('download', 'now', 'ブラウザに保存済みの部品を使います'); }
+        else {
+          st.cached = false;
+          st.loaded = p.loaded;
+          st.total = p.total;
+          mark('download', 'now', `ダウンロード中 ${Math.round(p.loaded / 1e6)} / ${Math.round(p.total / 1e6)} MB（はじめての時だけ）`);
+        }
+      } else if (p.phase === 'start') {
+        st.startAt = performance.now();
+        if (p.fromCache) st.cached = true;
+        st.loaded = st.total;
+        mark('download', 'now', '変換の部品を起動中…');
+      } else if (p.phase === 'read') {
+        mark('read', 'now', '');
+      } else if (p.phase === 'plan') {
+        st.pages = p.pages;
+        mark('read', 'ok', `${p.slides}枚 → クリックごとの画面 ${p.pages}枚`);
+        if (!st.started) mark('convert', '', '変換の部品の準備が終わると始まります');
+      } else if (p.phase === 'restart') {
+        // LibreOffice froze and is starting again; this happens now and then and costs a few seconds.
+        st.restarts++;
+      } else if (p.phase === 'convert') {
+        if (!st.started) { st.started = true; mark('download', 'ok', st.cached ? '保存済み' : '準備完了（次からは数秒で始まります）'); }
+        st.done = p.done;
+        st.perPage = (p.perPage * p.done + PAGE_GUESS * GUESS_WEIGHT) / (p.done + GUESS_WEIGHT);
+        mark('convert', 'now', `${p.done} / ${p.pages} 枚（スライド ${p.slide} / ${p.slides}）`);
+        const img = $('.conv-card.c3 img', dlg);
+        img.src = p.preview;
+        const card = $('.conv-card.c3', dlg);
+        card.classList.remove('pop');
+        void card.offsetWidth;
+        card.classList.add('pop');
+      }
+      tick();
+    },
+    done() {
+      clearInterval(timer);
+      dlg.removeEventListener('cancel', noEsc);
       dlg.close();
     },
   };

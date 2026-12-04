@@ -1,3 +1,5 @@
 LibreOffice (WebAssembly build from @matbee/libreoffice-converter): MPL-2.0, https://www.libreoffice.org/ and https://github.com/matbeedotcom/libreoffice-document-converter
+  (browser.worker.global.js is changed only to keep LibreOffice's debug messages out of the console.)
 Noto Sans JP: SIL Open Font License 1.1, https://fonts.google.com/noto/specimen/Noto+Sans+JP
 coi-serviceworker: MIT (see LICENSE-coi-serviceworker.txt)
+JSZip: MIT (dual MIT/GPLv3), https://stuk.github.io/jszip/

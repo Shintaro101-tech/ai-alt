@@ -9,7 +9,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=10d027c4">
+  <!-- PowerPoint is converted in this browser by LibreOffice (WebAssembly), which needs a
+       cross-origin isolated page; GitHub Pages can't send those headers, so this small
+       service worker adds them (the page reloads itself once on the first visit). -->
+  <script>window.coi = { coepCredentialless: () => !!window.chrome || /Firefox\//.test(navigator.userAgent), quiet: true };</script>
+  <script src="coi-serviceworker.js"></script>
+  <link rel="stylesheet" href="css/style.css?v=1aa06632">
 </head>
 <body>
   <div id="browserWarn" class="browser-warn" hidden></div>
@@ -21,16 +26,18 @@
   {
     "imports": {
       "./js/api.js": "./js/api.js?v=0e5d1d69",
-      "./js/app.js": "./js/app.js?v=6d423129",
+      "./js/app.js": "./js/app.js?v=66d88ff5",
       "./js/avatars.js": "./js/avatars.js?v=bc9adcf1",
       "./js/classroom.js": "./js/classroom.js?v=a6ea2ab6",
       "./js/config.js": "./js/config.js?v=aac64a9e",
       "./js/deck.js": "./js/deck.js?v=8452166f",
       "./js/devices.js": "./js/devices.js?v=fce0cf16",
-      "./js/editor.js": "./js/editor.js?v=3e085e03",
-      "./js/home.js": "./js/home.js?v=588f135f",
+      "./js/editor.js": "./js/editor.js?v=c222a6cf",
+      "./js/home.js": "./js/home.js?v=60a83ada",
       "./js/levels.js": "./js/levels.js?v=82964426",
       "./js/live.js": "./js/live.js?v=85521827",
+      "./js/office.js": "./js/office.js?v=7a49d921",
+      "./js/pptx.js": "./js/pptx.js?v=40a5c619",
       "./js/sound.js": "./js/sound.js?v=02f9efe0",
       "./js/store.js": "./js/store.js?v=9f07d07f",
       "./js/util.js": "./js/util.js?v=3e0284f2",
@@ -39,6 +46,6 @@
   }
   </script>
   <!-- /versions -->
-  <script type="module" src="js/app.js?v=6d423129"></script>
+  <script type="module" src="js/app.js?v=66d88ff5"></script>
 </body>
 </html>
