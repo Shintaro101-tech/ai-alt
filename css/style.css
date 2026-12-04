@@ -513,3 +513,35 @@ dialog:has(.devcheck) { width: min(520px, 94vw); }
 .browser-warn .btn { background: #fff; color: var(--ng); border: 0; }
 .browser-warn .bw-close { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: #fff; font-size: 1.2rem; cursor: pointer; }
 @media (max-width: 700px) { .chrome-pill { display: none; } }
+
+/* editor: PowerPoint converted in the browser — the waiting screen */
+dialog:has(.pptx-convert) { width: min(500px, 94vw); max-height: 94vh; }
+.pptx-convert .conv-steps li .tx { font-size: .95rem; }
+.pptx-convert .conv-file { margin: 0 0 4px; overflow-wrap: anywhere; }
+.conv-anim { position: relative; height: 150px; margin: 6px auto 4px; width: 240px; }
+.conv-card { position: absolute; left: 50%; top: 50%; width: 200px; aspect-ratio: 16 / 9; border-radius: 10px; background: var(--surface); border: 2px solid var(--line); box-shadow: var(--shadow); overflow: hidden; }
+.conv-card.c1 { transform: translate(-50%, -50%) translate(-26px, -8px) rotate(-8deg); background: var(--sun-soft); animation: conv-fan1 2.4s ease-in-out infinite; }
+.conv-card.c2 { transform: translate(-50%, -50%) translate(26px, -4px) rotate(7deg); background: #E4F0FF; animation: conv-fan2 2.4s ease-in-out infinite; }
+.conv-card.c3 { transform: translate(-50%, -50%); background: linear-gradient(110deg, var(--surface-2) 30%, #fff 50%, var(--surface-2) 70%); background-size: 250% 100%; animation: conv-shimmer 1.6s linear infinite; }
+.conv-card.c3 img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.conv-card.c3 img:not([src]) { visibility: hidden; }
+.conv-card.c3.pop { animation: conv-pop .45s ease-out, conv-shimmer 1.6s linear infinite; }
+.conv-spark { position: absolute; right: 4px; top: 2px; font-size: 18px; animation: conv-twinkle 1.2s ease-in-out infinite; }
+@keyframes conv-fan1 { 50% { transform: translate(-50%, -50%) translate(-34px, -12px) rotate(-12deg); } }
+@keyframes conv-fan2 { 50% { transform: translate(-50%, -50%) translate(34px, -8px) rotate(11deg); } }
+@keyframes conv-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@keyframes conv-pop { from { transform: translate(-50%, -50%) translateY(18px) scale(.9); opacity: .3; } to { transform: translate(-50%, -50%); opacity: 1; } }
+@keyframes conv-twinkle { 50% { opacity: .2; transform: scale(.7) rotate(20deg); } }
+.conv-eta { text-align: center; font-size: 1.5rem; font-weight: 800; color: var(--navy); margin: 6px 0 0; }
+.progress.determinate span { width: 0; animation: none; transition: width .5s ease; background: linear-gradient(90deg, var(--navy-2), #4C8BD6); }
+.conv-steps { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+.conv-steps li { display: grid; grid-template-columns: 22px 1fr; column-gap: 8px; align-items: start; color: var(--muted); }
+.conv-steps li .ic { grid-row: span 2; width: 18px; height: 18px; margin-top: 3px; border-radius: 50%; border: 2px solid var(--line); }
+.conv-steps li .sub { grid-column: 2; font-size: .8rem; }
+.conv-steps li.now { color: var(--text); font-weight: 700; }
+.conv-steps li.now .ic { border-color: var(--navy-2); border-top-color: transparent; animation: conv-spin .8s linear infinite; }
+.conv-steps li.ok .ic { border-color: var(--ok); background: var(--ok); position: relative; }
+.conv-steps li.ok .ic::after { content: '✓'; position: absolute; inset: 0; color: #fff; font-size: 12px; line-height: 14px; text-align: center; }
+.conv-steps li .sub { font-weight: 400; }
+@keyframes conv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .conv-card, .conv-spark, .conv-steps li.now .ic { animation: none !important; } }

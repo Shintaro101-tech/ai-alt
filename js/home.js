@@ -24,7 +24,7 @@ export async function renderHome(el) {
         <h2>はじめに</h2>
         <ol class="steps-list">
           <li><b>API キーを設定</b>：AI-ALT は先生ご自身の OpenAI API キーで動きます（料金は OpenAI から直接請求されます）。キーはこのブラウザの中にだけ保存されます。</li>
-          <li><b>レッスンを作る</b>：「＋ 新しいレッスン」で、授業のスライド（PDF か画像）を入れ、ALT に授業の流れを伝えます。</li>
+          <li><b>レッスンを作る</b>：「＋ 新しいレッスン」で、授業のスライド（PowerPoint・PDF・画像）を入れ、ALT に授業の流れを伝えます。</li>
           <li><b>授業を始める</b>：<b>Google Chrome</b> で開き（Safari では ALT の声が変になることがあります）、マイクとスピーカーを確認してから ALT を呼びます。</li>
         </ol>
         <button class="btn btn-primary" id="key2">🔑 API キーを設定する</button>

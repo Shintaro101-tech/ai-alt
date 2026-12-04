@@ -15,10 +15,10 @@ AI-ALT は、**先生ご自身の OpenAI API キー**で動きます。料金は
    - AI-ALT 専用のキーを作り、OpenAI の管理画面（Settings → Limits）で**月の利用上限**を決めておくと安心です。
    - 共用のパソコンでは「このパソコンに記憶する」のチェックを外してください。タブを閉じるとキーが消えます。
 3. 「＋ 新しいレッスン」で、レッスン名・担当 ALT・学生のレベル・ALT への指示（授業の流れ・台本）を書き、
-   **スライドを PDF か画像で入れます**。
-   - PowerPoint：ファイル → エクスポート → PDF
-   - Keynote：ファイル → 書き出す → PDF
-   - Google スライド：ファイル → ダウンロード → PDF
+   **スライドを入れます**（PowerPoint・PDF・画像）。
+   - PowerPoint（.pptx）はそのまま選べます。アニメーションはクリックごとの画面に分けて、効果音と一緒に再現します（下の「PowerPoint の読み込み」）。
+   - Keynote：ファイル → 書き出す → PowerPoint か PDF
+   - Google スライド：ファイル → ダウンロード → PowerPoint か PDF
    - スライドの文字は ALT も読み取ります。各スライドの「ALTへのメモ」に、その場面でしてほしいことを書いておけます。
    - 最初から「【例】Unit 8 — My life would be great!」のレッスンが入っています（PowerPoint のアニメーション・効果音つきのスライドと、ALT の台本の例）。消してしまっても、レッスン一覧の「📘 例」で何度でも追加できます。
 4. 「▶ 授業を始める」→「🎧 マイク・スピーカー」で機器を確かめてから、ALT を呼びます。
@@ -39,7 +39,7 @@ AI-ALT は、**先生ご自身の OpenAI API キー**で動きます。料金は
   - 声で聞くときは「Emma, …」と名前を呼ぶ
   - ⏹ 終了 → 「▶ 再開する」で、それまでの会話を覚えたまま戻ってきます
 - **右：ディスプレイ**
-  - 📑 スライド … 入れたスライド（PDF・画像。このMacでは PowerPoint もアニメーションつきで）。ALTは今のスライドの文字とメモを把握しています
+  - 📑 スライド … 入れたスライド（PowerPoint はアニメーションつきで。PDF・画像も可）。ALTは今のスライドの文字とメモを把握しています
   - ✍️ ALTボード … ALTが会話の中で重要表現・例文・質問を書き出します（「Can you write it on the board?」でも可）
     - **図・グラフ**：説明がわかりやすくなるときや「Can you show it in a diagram?」と頼んだときに、ALTが描きます。アプリがその場で描くので、すぐ出て料金もかかりません。
       現実ともしもの世界（仮定法の「距離」）／時間軸（過去・現在・未来、もしもは吹き出し）／棒グラフ・折れ線グラフ／表／ベン図／手順／絵文字カード
@@ -142,12 +142,23 @@ python3 -m http.server 8765
 
 中継サーバーが受け付けるのは `http://localhost:8765` と `https://shintaro101-tech.github.io` からのアクセスだけです。
 
-## PowerPoint をアニメーションつきで読み込む（Mac・任意）
+## PowerPoint の読み込み
 
-ふつうは PDF で入れれば十分です。PowerPoint のアニメーション・効果音まで再現したいときだけ、Mac に「変換係」を入れます。
+.pptx を選ぶと、**このパソコンのブラウザの中だけで**クリックごとの画面に変換します（ファイルは外に送りません。無料）。
+
+- 使うのは LibreOffice をブラウザ用にしたもの（`engine/`）。**初めての時だけ約84MB をダウンロード**し、ブラウザに保存します。2回目からは数秒で始まります。
+- 変換の目安：1枚の画面あたり約0.5秒（24枚・47画面のスライドで約30秒）。待っている間は、進み具合とあと何秒かを表示します。
+- 再現するもの：クリックごとの表示・非表示（段落ごとも）、効果音（WAV・MP3・M4A）、画面切り替え。動画は表紙の画像になります。
+- 見た目は PowerPoint と少し違うことがあります（文字の詰まり方など）。気になるスライドは PDF で入れ直せます。
+- Chrome・Edge 推奨。古いブラウザや変換できない環境では、PDF で書き出して入れてください。
+- `coi-serviceworker.js` は、変換に必要な設定（cross-origin isolation）を GitHub Pages でも有効にするためのものです。
+
+### Mac の「変換係」（任意・PowerPoint 本体で変換）
+
+PowerPoint 本体で描いた見た目のまま入れたいときは、Mac に「変換係」を入れて、AI-ALT を `?helper=1` を付けて一度開きます（例：`https://shintaro101-tech.github.io/ai-alt/?helper=1`。やめるときは `?helper=0`）。変換係が使えないときは、自動でブラウザ内の変換になります。
 
 1. `tools/変換係をインストール.command` をダブルクリック（「開発元が未確認」と出たら右クリック →「開く」）
-2. レッスン編集で .pptx を選ぶ →「変換係を使う」（初回だけ。Chrome に「ローカルネットワーク上のデバイスへのアクセス」を聞かれたら「許可」）
+2. Chrome に「ローカルネットワーク上のデバイスへのアクセス」を聞かれたら「許可」
 - 必要なもの：Microsoft PowerPoint・python-pptx（自動でインストール）・poppler（`brew install poppler`）
 - やめる：`tools/変換係をアンインストール.command`／記録：`~/Library/Logs/AI-ALT-helper.log`
 - **このフォルダを別の場所に移したら、もう一度 `変換係をインストール.command` を実行してください**（変換係はフォルダの場所を覚えているため）。
@@ -159,10 +170,12 @@ python3 -m http.server 8765
 ```
 index.html, css/, js/   アプリ本体（GitHub Pages で公開する部分）
 assets/                 アバター画像・例のレッスン（assets/examples/）
+engine/                 ブラウザ内の PowerPoint 変換（LibreOffice WASM・Noto Sans JP・JSZip。ライセンスは engine/LICENSE.txt）
+coi-serviceworker.js    変換に必要な cross-origin isolation を有効にする（MIT）
 relay/                  中継サーバー（Cloudflare Worker: ai-alt-api）
 tools/update-version.py 公開前に実行（ファイルに版番号を付ける）
 tools/*.command, *.py   PowerPoint の変換係（Mac・任意）
 手元で開く.command       このMacで開く
 ```
 
-js/ の主なファイル：app.js（画面の切り替え）・home.js（レッスン一覧）・editor.js（レッスン編集・スライドの読み込み）・classroom.js（授業画面）・live.js（GPT-Live の接続）・api.js（API キーと中継サーバー）・devices.js（マイク・スピーカー・音量）・store.js（ブラウザへの保存と例のレッスン）
+js/ の主なファイル：app.js（画面の切り替え）・home.js（レッスン一覧）・editor.js（レッスン編集・スライドの読み込み）・pptx.js（PowerPoint をクリックごとに分ける）・office.js（ブラウザ内の変換）・classroom.js（授業画面）・live.js（GPT-Live の接続）・api.js（API キーと中継サーバー）・devices.js（マイク・スピーカー・音量）・store.js（ブラウザへの保存と例のレッスン）
