@@ -54,8 +54,26 @@ export function openKeyDialog(message = '') {
           <ul>
             <li>25分の授業なら <b>約200〜250円</b></li>
             <li>AI イラストは 1枚 <b>約7円</b>（図・グラフ・スケッチは無料）</li>
-            <li>ALT を呼んでいる間は、<b>話していなくても</b>料金がかかります。使わないときは「⏹ 終了」を押してください。</li>
           </ul>
+          <div class="price-when">
+            <div class="price-yes">
+              <div class="price-h">💰 料金がかかるのは</div>
+              <ul>
+                <li>「▶ ALT を呼ぶ」を押してから「⏹ 終了」を押すまで<br><small>（話していなくても、マイクOFFでも、つないでいる間はかかります）</small></li>
+                <li>AI イラストを作ったとき</li>
+              </ul>
+            </div>
+            <div class="price-no">
+              <div class="price-h">🆓 料金がかからないのは</div>
+              <ul>
+                <li>授業づくり・スライドの編集</li>
+                <li>PowerPoint・PDF の取り込み</li>
+                <li>ALT を呼ばずにスライドを見せる・音を鳴らす</li>
+                <li>「⏹ 終了」を押したあと</li>
+              </ul>
+            </div>
+          </div>
+          <p class="price-tip">💡 ALT を使わない場面では「⏹ 終了」を押しておくと節約になります（あとで「▶ 再開する」で続きから話せます）。</p>
           <p class="price-note">2026年12月時点の OpenAI の料金（音声 1分 0.05ドルなど）を、1ドル＝150円で計算した目安です。<b>料金や為替は変わることがあり</b>、ALT がたくさん考える場面では少し高くなります。最新の料金は <a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noopener">OpenAI の料金ページ</a> で確認できます。</p>
         </div>
         <ul class="mini muted key-notes">
