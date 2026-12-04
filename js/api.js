@@ -49,6 +49,15 @@ export function openKeyDialog(message = '') {
       <form class="form keyform">
         <h2>🔑 OpenAI API キー</h2>
         <p class="mini">AI-ALT は、<b>先生ご自身の OpenAI API キー</b>で動きます。ALT と話した分の料金は、OpenAI からあなたに請求されます。</p>
+        <div class="price-box">
+          <div class="price-main">💴 料金の目安：ALT とつないでいる間 <b>1分 約8〜10円</b></div>
+          <ul>
+            <li>25分の授業なら <b>約200〜250円</b></li>
+            <li>AI イラストは 1枚 <b>約7円</b>（図・グラフ・スケッチは無料）</li>
+            <li>ALT を呼んでいる間は、<b>話していなくても</b>料金がかかります。使わないときは「⏹ 終了」を押してください。</li>
+          </ul>
+          <p class="price-note">2026年12月時点の OpenAI の料金（音声 1分 0.05ドルなど）を、1ドル＝150円で計算した目安です。<b>料金や為替は変わることがあり</b>、ALT がたくさん考える場面では少し高くなります。最新の料金は <a href="https://developers.openai.com/api/docs/pricing" target="_blank" rel="noopener">OpenAI の料金ページ</a> で確認できます。</p>
+        </div>
         <ul class="mini muted key-notes">
           <li>キーは<b>このブラウザの中にだけ</b>保存されます。AI-ALT のサーバーには保存されません（OpenAI に渡すときに中継するだけです）。</li>
           <li>キーは <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI の API キーのページ</a> で作れます（先にクレジットの購入が必要です）。</li>

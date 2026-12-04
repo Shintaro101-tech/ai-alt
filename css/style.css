@@ -575,3 +575,11 @@ dialog:has(.fix-pick) { width: min(720px, 96vw); }
 .fix-row input[type=checkbox] { width: auto; }
 .fix-row select { padding: 4px 6px; font-size: .85rem; }
 .fix-row:has(input:checked) { background: var(--sun-soft); }
+
+/* Rough price in the API key dialog */
+.price-box { margin: 10px 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--sun-soft); border: 2px solid #F2C14E; }
+.price-main { font-weight: 800; font-size: 1.02rem; color: #5C3D00; }
+.price-main b { font-size: 1.2rem; color: #B04A00; white-space: nowrap; }
+.price-box ul { margin: 6px 0 6px; padding-left: 1.2em; font-size: .88rem; }
+.price-box li { margin-bottom: 2px; }
+.price-note { margin: 0; font-size: .76rem; color: #6B5A33; line-height: 1.5; }
