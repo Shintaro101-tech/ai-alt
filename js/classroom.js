@@ -11,7 +11,7 @@ import { levelButtons } from './editor.js';
 import { SoundPlayer } from './sound.js';
 import { openDeviceCheck, volume, volumeMuted, setVolume, setVolumeMuted } from './devices.js';
 import { VISUAL_KINDS, normalizeVisual, normalizeSketch, visualHTML, visualSummary, pictureHTML, findPicture, illustrationHTML, animateDrawing } from './visuals.js';
-import { ensurePasscode, relayPost } from './api.js';
+import { ensureApiKey, relayPost } from './api.js';
 import { LiveSession } from './live.js';
 import { slideView } from './editor.js';
 import { Stage, preload } from './deck.js';
@@ -447,8 +447,8 @@ export async function renderClass(el, id) {
     return { ok: true, shown: true };
   }
 
-  // A detailed picture from the image AI (about 30 seconds). The ALT asks the teacher first;
-  // the picture appears on the board when it is ready, and the ALT is told.
+  // A detailed picture from the image AI (about 30 seconds). The ALT decides when a picture needs
+  // this rather than a quick sketch; it appears on the board when ready, and the ALT is told.
   function makeIllustration(args) {
     const prompt = String(args.description || args.prompt || '').trim().slice(0, 800);
     if (!prompt) return { ok: false, error: 'Describe the picture.' };
@@ -522,7 +522,7 @@ export async function renderClass(el, id) {
   }
 
   async function start() {
-    if (!(await ensurePasscode())) return;
+    if (!(await ensureApiKey())) return;
     const resume = state.turns.length > 0;
     state.status = 'connecting';
     drawAlt();
@@ -922,10 +922,14 @@ You can change the display by delegating a request:
 ${pics.length ? `- to show one of the teacher's pictures on your board (use the exact name):
 ${pics.map((p) => `  * "${p.name}"${p.note ? ` — ${p.note.replace(/\s*\n+\s*/g, ' ')}` : ''}`).join('\n')}
 ` : ''}- to SKETCH a simple picture on your board yourself, like a teacher drawing on a whiteboard: a house, a kitchen, a car, the weather, a stick figure, a map. It appears in a few seconds. Say what to draw and which words to label. Use it whenever a quick picture helps the class understand.
-- to make a detailed AI ILLUSTRATION (a real, colourful picture). It takes about 30 seconds, so it is NOT your first choice:
-  * Prefer a quick sketch, a diagram or one of the teacher's pictures.
-  * Only when someone asks for a detailed or realistic picture, or a sketch really isn't enough, ASK FIRST: "It might take about 30 seconds. Do you want me to do it?" Then wait.
-  * Delegate the illustration ONLY after the teacher clearly says yes, and describe the picture in detail. While it is being made, tell the class it's coming and keep the lesson going; you will be told when it is on the board.
+- to make a detailed AI ILLUSTRATION: a real, colourful picture, ready in about 30 seconds.
+PICTURES — YOU DECIDE WHICH KIND. When the teacher or a student asks for a picture in any words ("Can you draw it?", "Show us a picture", "Explain it with a picture", "Can you draw a detailed image?"), choose by what the picture must show. Don't ask which kind they want:
+  * Grammar, ideas, numbers, comparisons → a diagram.
+  * One of the teacher's pictures fits → show that picture.
+  * A few simple things, where a quick line drawing is enough (an object, a simple room, a map, stick figures, where things are, a simple action) → SKETCH it. It's instant, so this is the usual choice.
+  * The picture only works with detail → AI ILLUSTRATION. For example: a real-looking place or scene, a busy scene with many people, feelings on faces, a mood or atmosphere, cultural details, or anyone asking for a detailed, realistic or colourful picture. Also use it when a sketch you made wasn't clear enough.
+  For an AI illustration, don't ask for permission. Just tell the class in one short sentence that you're making a detailed picture and it will take about 30 seconds. Then delegate it at once with a rich description, and keep the lesson going. You will be told when it is on the board.
+  Make AI illustrations only when someone has asked for a picture or for a picture explanation. Make only one at a time. Sketches and diagrams you may offer on your own whenever they help.
 IMPORTANT: the display only changes when you delegate. Whenever you say you'll write, draw or show something, delegate it in the same turn with the full content — never just say it. Keep board text short. Don't draw more than the moment needs: one clear diagram is better than several. You can say "I've put it on the board."`;
 }
 
@@ -955,7 +959,7 @@ draw_sketch — draw a simple line picture yourself, like a teacher on a whitebo
   Every shape may have color (black, navy, blue, red, orange, yellow, green, brown, pink, purple, gray, skyblue, white, or #hex), fill (a colour, or leave it out for none) and width (line thickness 2–8, default 4).
   Draw the main outlines first, then details, then labels. Keep it simple, clear and friendly, filling most of the canvas; leave room for the labels. Add a short caption if it helps.
 
-make_illustration — a detailed AI illustration (takes about 30 seconds). Call it ONLY when the ALT's request says the teacher agreed to wait for it. description: a detailed English description of the picture (subject, setting, people, mood). Never ask for words or letters in the picture. caption: a short label.
+make_illustration — a detailed AI illustration (takes about 30 seconds). Call it when the ALT asks for a detailed or realistic picture or an AI illustration. When the ALT asks for a simple sketch, use draw_sketch instead; follow the ALT's choice. description: a detailed English description of the picture (subject, setting, people, mood). Never ask for words or letters in the picture. caption: a short label.
 
 show_slide — show one of the teacher's slides (1-based number).
 
@@ -1062,7 +1066,7 @@ const SKETCH_TOOL = {
 const ILLUSTRATION_TOOL = {
   type: 'function',
   name: 'make_illustration',
-  description: 'Make a detailed AI illustration for the board (about 30 seconds). Only after the teacher agreed to wait.',
+  description: 'Make a detailed AI illustration for the board (about 30 seconds), when the ALT asks for a detailed or realistic picture.',
   parameters: {
     type: 'object',
     properties: {

@@ -1,0 +1,25 @@
+name = "ai-alt-api"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+
+# Logs are off: requests carry teachers' API keys in a header, and nothing here should keep them.
+[observability]
+enabled = false
+
+[vars]
+# Sites allowed to call this relay (GitHub Pages + local development).
+ALLOWED_ORIGINS = "https://shintaro101-tech.github.io,http://localhost:8765"
+# Model that does the ALT's board work in the background (delegation).
+BACKEND_MODEL = "gpt-6.1-sol"
+# Board illustrations (POST /illustrations).
+IMAGE_MODEL = "gpt-image-2.6-flare"
+IMAGE_QUALITY = "medium"
+
+# 30 requests per minute per IP address.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "2001"
+
+  [ratelimits.simple]
+  limit = 30
+  period = 60

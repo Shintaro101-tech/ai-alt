@@ -4,14 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI-ALT</title>
-  <meta name="description" content="AI-ALT — 英語の授業で使えるAIアシスタント・ランゲージ・ティーチャー">
+  <meta name="description" content="AI-ALT — 英語の授業で使えるAIアシスタント・ランゲージ・ティーチャー（ご自身の OpenAI API キーで使えます）">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23123A6B'/%3E%3Ctext x='32' y='42' font-size='26' font-family='Arial' font-weight='700' fill='%23FFC93C' text-anchor='middle'%3EAI%3C/text%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=491a1146">
+  <link rel="stylesheet" href="css/style.css?v=10d027c4">
 </head>
 <body>
+  <div id="browserWarn" class="browser-warn" hidden></div>
   <div id="app"></div>
   <dialog id="dialog"></dialog>
   <div id="toasts" aria-live="polite"></div>
@@ -19,26 +20,25 @@
   <script type="importmap">
   {
     "imports": {
-      "./js/api.js": "./js/api.js?v=bed8a9d6",
-      "./js/app.js": "./js/app.js?v=dfe9eba2",
+      "./js/api.js": "./js/api.js?v=0e5d1d69",
+      "./js/app.js": "./js/app.js?v=6d423129",
       "./js/avatars.js": "./js/avatars.js?v=bc9adcf1",
-      "./js/classroom.js": "./js/classroom.js?v=57ba9e37",
-      "./js/config.js": "./js/config.js?v=49ff389d",
-      "./js/deck.js": "./js/deck.js?v=6a3f9775",
+      "./js/classroom.js": "./js/classroom.js?v=a6ea2ab6",
+      "./js/config.js": "./js/config.js?v=aac64a9e",
+      "./js/deck.js": "./js/deck.js?v=8452166f",
       "./js/devices.js": "./js/devices.js?v=fce0cf16",
-      "./js/editor.js": "./js/editor.js?v=cb31dfc8",
-      "./js/home.js": "./js/home.js?v=3a502e66",
+      "./js/editor.js": "./js/editor.js?v=3e085e03",
+      "./js/home.js": "./js/home.js?v=588f135f",
       "./js/levels.js": "./js/levels.js?v=82964426",
       "./js/live.js": "./js/live.js?v=85521827",
-      "./js/sample.js": "./js/sample.js?v=3e5fbfb3",
       "./js/sound.js": "./js/sound.js?v=02f9efe0",
-      "./js/store.js": "./js/store.js?v=3cf23bed",
-      "./js/util.js": "./js/util.js?v=f78705a5",
+      "./js/store.js": "./js/store.js?v=9f07d07f",
+      "./js/util.js": "./js/util.js?v=3e0284f2",
       "./js/visuals.js": "./js/visuals.js?v=167c18c4"
     }
   }
   </script>
   <!-- /versions -->
-  <script type="module" src="js/app.js?v=dfe9eba2"></script>
+  <script type="module" src="js/app.js?v=6d423129"></script>
 </body>
 </html>

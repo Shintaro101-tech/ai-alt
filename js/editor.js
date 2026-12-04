@@ -1,7 +1,7 @@
 // Lesson editor: the ALT, the lesson plan the ALT follows, and the slides on the display.
-// Slides are either made here (text and a picture) or imported from PowerPoint
-// (a .pptx is converted by the helper on this Mac — tools/aialt_helper.py — or by hand with
-// tools/スライドを変換.command). Changes are saved automatically.
+// Slides come in as a PDF (PowerPoint, Keynote or Google Slides saved as PDF) or as pictures;
+// both are turned into pictures in the browser, and the PDF's text is kept for the ALT.
+// Changes are saved automatically.
 
 import { ALTS, avatarHTML, altKey } from './avatars.js';
 import { LEVELS, LEVEL_KEYS, levelKey } from './levels.js';
@@ -29,6 +29,8 @@ export async function renderEditor(el, id) {
   };
 
   const pics = () => (Array.isArray(lesson.pictures) ? lesson.pictures : []);
+  // A new lesson starts with one empty slide; it is not shown until slides are put in.
+  const empty = () => lesson.slides.every((s) => !s.deck && !s.title && !s.body && !s.image);
 
   const tools = (i) => `
     <div class="row">
@@ -40,13 +42,13 @@ export async function renderEditor(el, id) {
   const deckHTML = (s, i) => `
     <article class="slide-edit deck" data-i="${i}">
       <div class="slide-edit-head">
-        <b>スライド ${i + 1} <span class="tag">PowerPoint${s.deck.steps.length > 1 ? ` ・ クリック ${s.deck.steps.length - 1} 回` : ''}</span>${soundTag(s)}</b>
+        <b>スライド ${i + 1} ${s.deck.steps.length > 1 ? `<span class="tag">クリック ${s.deck.steps.length - 1} 回</span>` : ''}${soundTag(s)}</b>
         ${tools(i)}
       </div>
       <div class="slide-edit-grid">
         <div class="fields">
           <label>見出し（一覧・ALT用）<input data-f="title" value="${esc(s.title)}"></label>
-          <label>ALTへのメモ <small class="muted">PowerPoint のノートが入ります。学生には見えません</small>
+          <label>ALTへのメモ <small class="muted">この場面で ALT にしてほしいこと・答えなど。学生には見えません</small>
             <textarea data-f="note" rows="3">${esc(s.note)}</textarea></label>
           ${s.deck.text ? `<details class="mini muted"><summary>ALTが読み取ったスライドの文字</summary><pre>${esc(s.deck.text)}</pre></details>` : ''}
         </div>
@@ -101,7 +103,17 @@ export async function renderEditor(el, id) {
           <textarea id="plan" rows="12" placeholder="例：When the teacher asks 'Where do you live?', answer with this script: ...">${esc(lesson.plan)}</textarea></label>
       </section>
       <div class="section-head">
-        <h2>ALT が見せる画像</h2>
+        <h2>授業のスライド</h2>
+      </div>
+      <div class="import-box">
+        <button class="btn ${empty() ? 'btn-primary' : 'btn-ghost'}" id="ppt">📥 ${empty() ? 'スライドを入れる' : 'スライドを入れ直す・追加する'}（PDF・画像）</button>
+        <p class="mini muted">PowerPoint・Keynote・Google スライドは、<b>PDF で書き出して</b>から選んでください（PowerPoint：ファイル → エクスポート → PDF）。画像（PNG・JPG）を何枚かまとめて選ぶこともできます。この画面にドラッグしても入ります。</p>
+        <p class="mini muted">スライドの文字は ALT も読み取ります。各スライドの「ALTへのメモ」に、その場面で ALT にしてほしいことを書いておくと、授業がスムーズになります。</p>
+        <input type="file" id="pptFile" accept=".pdf,application/pdf,image/*,.pptx" multiple hidden>
+      </div>
+      <div id="slides">${empty() ? '' : lesson.slides.map(slideHTML).join('')}</div>
+      <div class="section-head">
+        <h2>ALT が見せる画像 <small class="muted">（任意）</small></h2>
       </div>
       <p class="mini muted">写真やイラストに名前を付けて登録すると、ALT が話の流れに合わせてボードに出します（授業画面の「🖼 画像を出す」から先生が出すこともできます）。名前は ALT が呼ぶときに使うので、英語で短く付けるのがおすすめです。</p>
       <div class="pics" id="pics">
@@ -113,17 +125,7 @@ export async function renderEditor(el, id) {
             <button type="button" class="btn btn-ghost btn-sm" data-pdel>🗑 削除</button>
           </div>`).join('')}
         <label class="pic-add">🖼 画像を追加<small class="mini">（複数選べます）</small><input type="file" accept="image/*" multiple id="picFile" hidden></label>
-      </div>
-      <div class="section-head">
-        <h2>ディスプレイのスライド</h2>
-        <div class="row">
-          <button class="btn btn-ghost" id="ppt">📥 PowerPoint を読み込む</button>
-          <input type="file" id="pptFile" accept=".json,.pptx,application/json,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden>
-        </div>
-      </div>
-      <p class="mini muted">PowerPoint（.pptx）を選ぶか、この画面にドラッグすると、自動で変換して読み込みます（アニメーションも再現。このMacに「変換係」が必要です）。</p>
-      <div id="slides">${lesson.slides.map(slideHTML).join('')}</div>
-      <button class="btn btn-ghost add-slide" id="add">＋ スライドを追加（文字・画像）</button>`;
+      </div>`;
 
     $('#title', el).oninput = (e) => { lesson.title = e.target.value; save(); };
     $('#level', el).oninput = (e) => { lesson.level = e.target.value; save(); };
@@ -140,12 +142,6 @@ export async function renderEditor(el, id) {
       $$('[data-alt]', el).forEach((x) => x.classList.toggle('on', x === b));
       save();
     }));
-    $('#add', el).onclick = () => {
-      lesson.slides.push(blankSlide());
-      save();
-      draw();
-      $$('.slide-edit', el).pop()?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    };
     $('#picFile', el).onchange = async (e) => {
       const files = [...e.target.files];
       e.target.value = '';
@@ -170,7 +166,7 @@ export async function renderEditor(el, id) {
       };
     });
     $('#ppt', el).onclick = () => $('#pptFile', el).click();
-    $('#pptFile', el).onchange = (e) => importDeck(e.target.files[0]);
+    $('#pptFile', el).onchange = (e) => { const files = [...e.target.files]; e.target.value = ''; importSlides(files); };
 
     $$('.slide-edit', el).forEach((card) => {
       const i = +card.dataset.i;
@@ -203,45 +199,87 @@ export async function renderEditor(el, id) {
     });
   };
 
-  async function importDeck(file) {
-    if (!file) return;
-    $('#pptFile', el).value = '';
-    if (/\.(pptx?|key)$/i.test(file.name)) {
-      const raw = await convertWithHelper(file);
-      if (raw) await addDeck(raw);
+  // A PDF or pictures → slides (one picture per page).
+  async function importSlides(files) {
+    const pdf = files.find((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+    const images = files.filter((f) => f.type.startsWith('image/'))
+      .sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }));
+    const pptx = files.find((f) => /\.pptx$/i.test(f.name));
+    if (pptx && !pdf) { importPowerPoint(pptx); return; }
+    if (!pdf && !images.length) {
+      toast(/\.(ppt|key)$/i.test(files[0]?.name || '')
+        ? 'PowerPoint・Keynote のファイルは、PDF で書き出してから選んでください'
+        : 'PDF か画像（PNG・JPG）を選んでください', 'error');
       return;
     }
-    let raw;
+    const total = pdf ? 0 : images.length;
+    const progress = progressDialog(pdf ? pdf.name : `画像 ${total}枚`);
+    let slides;
     try {
-      raw = JSON.parse(await file.text());
-    } catch {
-      toast('ファイルを読み込めませんでした', 'error');
+      slides = pdf ? await pdfToSlides(pdf, progress.set) : await imagesToSlides(images, progress.set);
+    } catch (err) {
+      console.error(err);
+      toast(`スライドを読み込めませんでした：${err.message}`, 'error');
       return;
+    } finally {
+      progress.done();
     }
-    if (raw?.kind !== 'slides' || !Array.isArray(raw.slides)) {
-      toast('PowerPoint（.pptx）か、変換したスライドのファイル（.aialt-slides.json）を選んでください', 'error');
-      return;
-    }
-    await addDeck(raw);
+    if (slides.length) await addSlides(pdf ? pdf.name : `画像 ${slides.length}枚`, slides);
   }
 
-  async function addDeck(raw) {
-    const slides = raw.slides.map((s) => ({
+  // A .pptx: only on a Mac with the PowerPoint helper (tools/変換係をインストール.command), which
+  // keeps the click animations and sounds. Everyone else is asked for a PDF. The helper is only
+  // looked for after the teacher says it is installed, because reaching this computer's own
+  // address makes Chrome ask for permission.
+  async function importPowerPoint(file) {
+    if (!helperWanted()) {
+      const yes = await new Promise((resolve) => {
+        let ok = false;
+        const dlg = openDialog(`
+          <form class="form">
+            <h2>📥 PowerPoint のファイルです</h2>
+            <p>PowerPoint は、<b>PDF で書き出してから</b>選んでください（ファイル → エクスポート → PDF）。</p>
+            <p class="mini muted">このMacに「変換係」（tools/変換係をインストール.command）を入れてある場合は、アニメーションと効果音つきでそのまま読み込めます。</p>
+            <div class="actions">
+              <button type="button" class="btn btn-ghost" data-yes>変換係を使う</button>
+              <button class="btn btn-primary">OK</button>
+            </div>
+          </form>`);
+        dlg.querySelector('[data-yes]').onclick = () => { ok = true; dlg.close(); };
+        onDialogClose(dlg, () => resolve(ok));
+      });
+      if (!yes) return;
+    }
+    const progress = progressDialog(file.name, 'PowerPoint が開いて、クリックごとの画面を作ります（自動で閉じます）。1〜2分かかることがあります。');
+    let raw;
+    try {
+      raw = await convertWithHelper(file);
+    } catch (err) {
+      toast(err.message, 'error');
+      return;
+    } finally {
+      progress.done();
+    }
+    helperWanted(true);
+    const slides = raw.slides.map((x) => ({
       id: uid(),
-      title: s.title || `Slide ${s.number}`,
+      title: x.title || `Slide ${x.number}`,
       body: '',
       image: '',
-      note: s.notes || '',
-      deck: { steps: s.steps, clicks: s.clicks || [], transition: Boolean(s.transition), text: s.text || '', aspect: raw.aspect || 16 / 9, sounds: s.sounds || [], transitionSound: s.transitionSound || null },
+      note: x.notes || '',
+      deck: { steps: x.steps, clicks: x.clicks || [], transition: Boolean(x.transition), text: x.text || '', aspect: raw.aspect || 16 / 9, sounds: x.sounds || [], transitionSound: x.transitionSound || null },
     }));
-    const blank = lesson.slides.every((s) => !s.deck && !s.title && !s.body && !s.image);
+    await addSlides(raw.name || file.name, slides);
+  }
+
+  async function addSlides(name, slides) {
     let mode = 'replace';
-    if (!blank) {
+    if (!empty()) {
       mode = await new Promise((resolve) => {
         let pick = null;
         const dlg = openDialog(`
           <form class="form">
-            <h2>📥 ${esc(raw.name || 'PowerPoint')}（${slides.length}枚）</h2>
+            <h2>📥 ${esc(name)}（${slides.length}枚）</h2>
             <p>今あるスライドをどうしますか？</p>
             <div class="actions">
               <button type="button" class="btn btn-ghost" data-close>キャンセル</button>
@@ -260,7 +298,7 @@ export async function renderEditor(el, id) {
     toast(`${slides.length}枚のスライドを読み込みました`, 'success');
   }
 
-  // Drop a PowerPoint (or a converted file) anywhere on the editor.
+  // Drop a PDF or pictures anywhere on the editor.
   const drop = new AbortController();
   const on = { signal: drop.signal };
   const isFileDrag = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
@@ -274,175 +312,125 @@ export async function renderEditor(el, id) {
     el.classList.remove('drop-on');
     if (!isFileDrag(e) || e.target.closest('.slide-edit')) return;
     e.preventDefault();
-    const file = [...e.dataTransfer.files].find((f) => /\.(pptx?|key|json)$/i.test(f.name));
-    if (file) importDeck(file);
-    else toast('PowerPoint（.pptx）をドロップしてください', 'error');
+    importSlides([...e.dataTransfer.files]);
   }, on);
 
   draw();
   return () => { clearTimeout(timer); drop.abort(); el.classList.remove('drop-on'); };
 }
 
-// ------------------------------------------------------------------ PowerPoint via the helper on this Mac
+// ------------------------------------------------------------------ PDF and pictures → slides
 
-const HELPER = 'http://127.0.0.1:8766';
+// PDF.js (Mozilla), loaded only when a PDF is chosen.
+const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs';
+const PDFJS_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+const WIDTH = 1600; // pixels across: sharp on a classroom projector, small enough to store
 
-async function helperAlive() {
+const deckSlide = (src, aspect, text, title) => ({
+  id: uid(), title, body: '', image: '', note: '',
+  deck: { steps: [src], clicks: [], transition: false, text, aspect, sounds: [], transitionSound: null },
+});
+const firstLine = (text) => (text.split('\n').map((l) => l.trim()).find(Boolean) || '').slice(0, 60);
+
+async function pdfToSlides(file, set) {
+  let pdfjs;
   try {
-    const res = await fetch(`${HELPER}/ping`, { signal: AbortSignal.timeout(2500) });
-    return (await res.json()).ok === true;
+    pdfjs = await import(PDFJS);
   } catch {
-    return false;
+    throw new Error('PDF を読む部品をダウンロードできませんでした。インターネットにつながっているか確認してください。');
   }
+  pdfjs.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+  const doc = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+  const slides = [];
+  try {
+    for (let n = 1; n <= doc.numPages; n++) {
+      set(n, doc.numPages);
+      const page = await doc.getPage(n);
+      const one = page.getViewport({ scale: 1 });
+      const scale = Math.min(WIDTH / one.width, WIDTH / one.height * 1.4);
+      const vp = page.getViewport({ scale });
+      const c = document.createElement('canvas');
+      c.width = Math.round(vp.width);
+      c.height = Math.round(vp.height);
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: g, viewport: vp }).promise;
+      const text = (await page.getTextContent()).items
+        .map((it) => (it.str || '') + (it.hasEOL ? '\n' : ' ')).join('')
+        .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+      slides.push(deckSlide(c.toDataURL('image/jpeg', 0.85), one.width / one.height, text, firstLine(text) || `Slide ${n}`));
+      page.cleanup();
+    }
+  } finally {
+    doc.destroy();
+  }
+  return slides;
 }
 
-// Sends the .pptx to the helper and returns the converted deck, or null.
-async function convertWithHelper(file) {
-  if (/\.key$/i.test(file.name)) {
-    toast('Keynote は、PowerPoint 形式（.pptx）で書き出してから選んでください', 'error');
-    return null;
+async function imagesToSlides(files, set) {
+  const slides = [];
+  for (const [i, f] of files.entries()) {
+    set(i + 1, files.length);
+    const src = await readImage(f, WIDTH);
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const name = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    slides.push(deckSlide(src, img.naturalWidth / img.naturalHeight, '', name || `Slide ${i + 1}`));
   }
-  if (/\.ppt$/i.test(file.name)) {
-    toast('古い形式（.ppt）です。PowerPoint で .pptx として保存し直してから選んでください', 'error');
-    return null;
-  }
-  // Chrome can call the helper directly. Safari blocks https pages from calling
-  // http://127.0.0.1, so there the helper's own small window does the sending.
-  if (await helperAlive()) return convertDirect(file);
-  return convertViaBridge(file);
+  return slides;
 }
 
-function progressDialog(file, note) {
-  const started = Date.now();
+function progressDialog(name, note = '') {
   const dlg = openDialog(`
     <form class="form converting">
-      <h2>📥 変換しています…</h2>
-      <p><b>${esc(file.name)}</b></p>
+      <h2>📥 スライドを読み込んでいます…</h2>
+      <p><b>${esc(name)}</b></p>
       <div class="progress"><span></span></div>
-      <p class="mini muted">PowerPoint が開いて、クリックごとの画面を作ります（自動で閉じます）。スライドが多いと1〜2分かかります。<br>
-      Mac から「PowerPoint を操作する」などの許可を求められたら「OK／許可」を選んでください。${note ? `<br>${note}` : ''}</p>
-      <p class="mini muted" id="elapsed"></p>
+      ${note ? `<p class="mini muted">${esc(note)}</p>` : ''}
+      <p class="mini muted" id="pageNo"></p>
     </form>`);
   const noCancel = (e) => e.preventDefault();
   dlg.addEventListener('cancel', noCancel);
-  const tick = setInterval(() => {
-    const t = $('#elapsed', dlg);
-    if (t) t.textContent = `${Math.round((Date.now() - started) / 1000)} 秒`;
-  }, 1000);
-  let closed = false;
-  return () => {
-    if (closed) return;
-    closed = true;
-    clearInterval(tick);
-    dlg.removeEventListener('cancel', noCancel);
-    dlg.close();
+  return {
+    set(n, total) {
+      const t = $('#pageNo', dlg);
+      if (t) t.textContent = `${n} / ${total} 枚目`;
+    },
+    done() {
+      dlg.removeEventListener('cancel', noCancel);
+      dlg.close();
+    },
   };
 }
 
-async function convertDirect(file) {
-  const done = progressDialog(file);
+// ------------------------------------------------------------------ PowerPoint via the helper on this Mac
+
+const HELPER = 'http://127.0.0.1:8766';
+const KEY_HELPER = 'aialt:helper';
+function helperWanted(set) {
   try {
-    const res = await fetch(`${HELPER}/convert`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream', 'X-Filename': encodeURIComponent(file.name) },
-      body: file,
-    });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok || !j.ok) throw new Error(j.error || `変換できませんでした (${res.status})`);
-    return j.deck;
-  } catch (err) {
-    toast(err.message === 'Failed to fetch' ? '変換係との接続が切れました。もう一度試してください。' : err.message, 'error');
-    return null;
-  } finally {
-    done();
-  }
+    if (set) localStorage.setItem(KEY_HELPER, '1');
+    return localStorage.getItem(KEY_HELPER) === '1';
+  } catch { return false; }
 }
 
-// Opens the helper's window (needs a click, or the browser blocks the pop-up), hands it the file
-// with postMessage, and waits for the converted deck.
-async function convertViaBridge(file) {
-  const go = await new Promise((resolve) => {
-    let ok = false;
-    const dlg = openDialog(`
-      <form class="form">
-        <h2>📥 PowerPoint を変換します</h2>
-        <p><b>${esc(file.name)}</b></p>
-        <p class="mini muted">「変換を始める」を押すと、変換係の小さなウィンドウが開いて変換します（終わると自動で閉じます）。</p>
-        <div class="actions">
-          <button type="button" class="btn btn-ghost" data-close>キャンセル</button>
-          <button class="btn btn-primary">▶ 変換を始める</button>
-        </div>
-      </form>`, { onSubmit: () => { ok = true; } });
-    onDialogClose(dlg, () => resolve(ok));
-  });
-  if (!go) return null;
-  // Opened right after the click (still counts as the user's action).
-  const win = window.open(`${HELPER}/bridge`, 'aialt-helper', 'popup,width=440,height=300');
-  if (!win) {
-    toast('ポップアップがブロックされました。Safari の設定で、このサイトのポップアップを許可してください。', 'error');
-    return null;
-  }
-  const buf = await file.arrayBuffer();
-  const done = progressDialog(file, '変換係のウィンドウは閉じずにそのままにしてください。');
-  let ready = false;
-  let onMsg = null;
-  let timer = 0;
-  let closedCheck = 0;
-  let hello = 0;
+async function convertWithHelper(file) {
   try {
-    return await new Promise((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('missing')), 10000);
-      // Call the window until it answers (Safari doesn't let it reach us first).
-      hello = setInterval(() => { try { win.postMessage({ type: 'aialt-hello' }, HELPER); } catch {} }, 300);
-      closedCheck = setInterval(() => {
-        if (win.closed) reject(new Error('変換係のウィンドウが閉じられました。もう一度試してください。'));
-      }, 1000);
-      onMsg = (e) => {
-        if (e.origin !== HELPER) return;
-        if (e.data?.type === 'aialt-ready' && !ready) {
-          ready = true;
-          clearTimeout(timer);
-          clearInterval(hello);
-          win.postMessage({ type: 'aialt-convert', name: file.name, buf }, HELPER, [buf]);
-        } else if (e.data?.type === 'aialt-result') {
-          if (e.data.ok) resolve(e.data.deck);
-          else reject(new Error(e.data.error || '変換できませんでした'));
-        }
-      };
-      window.addEventListener('message', onMsg);
-    });
-  } catch (err) {
-    if (err.message === 'missing') {
-      try { win.close(); } catch {}
-      done();
-      helperMissing(file);
-    } else {
-      toast(err.message, 'error');
-    }
-    return null;
-  } finally {
-    clearTimeout(timer);
-    clearInterval(closedCheck);
-    clearInterval(hello);
-    window.removeEventListener('message', onMsg);
-    done();
+    const ping = await fetch(`${HELPER}/ping`, { signal: AbortSignal.timeout(4000) });
+    if ((await ping.json()).ok !== true) throw new Error();
+  } catch {
+    throw new Error('変換係が見つかりませんでした。このMacで tools/変換係をインストール.command を実行してから、Chrome でもう一度選んでください（PDF で書き出して入れることもできます）。');
   }
-}
-
-function helperMissing(file) {
-  openDialog(`
-    <form class="form">
-      <h2>📥 変換係が見つかりません</h2>
-      <p>PowerPoint を自動で変換するには、このMacに「変換係」が必要です（最初の1回だけ）。</p>
-      <ol class="steps-list">
-        <li>Finder で <b>名桜大学公募 › AI-ALT › tools</b> を開く</li>
-        <li><b>変換係をインストール.command</b> をダブルクリック（「開発元が未確認」と出たら、右クリック →「開く」）</li>
-        <li>「インストールしました」と出たら、もう一度 <b>${esc(file.name)}</b> を選ぶ</li>
-      </ol>
-      <p class="mini muted">インストール済みなのにこの画面が出るときは、Chrome で開いてください。ブラウザに「ローカルネットワーク上のデバイスへのアクセス」を聞かれたら「許可」を選びます。<br>
-      変換係を使わない場合は、<b>スライドを変換.command</b> で変換し、できた <b>.aialt-slides.json</b> を選んでも読み込めます。</p>
-      <div class="actions"><button class="btn btn-primary">OK</button></div>
-    </form>`);
+  const res = await fetch(`${HELPER}/convert`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', 'X-Filename': encodeURIComponent(file.name) },
+    body: file,
+  }).catch(() => null);
+  const j = await res?.json().catch(() => ({})) || {};
+  if (!res?.ok || !j.ok) throw new Error(j.error || '変換できませんでした。もう一度試すか、PDF で書き出して入れてください。');
+  return j.deck;
 }
 
 // One made-here slide as it appears on the display (also used by the classroom).

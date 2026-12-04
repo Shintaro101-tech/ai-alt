@@ -3,7 +3,6 @@ import { DEFAULT_LEVEL, levelKey } from './levels.js';
 // as JSON files to keep or move to another computer.
 
 import { uid } from './util.js';
-import { SAMPLE_LESSON } from './sample.js';
 
 const DB = 'ai-alt';
 const STORE = 'lessons';
@@ -69,12 +68,39 @@ export function normalizeLesson(raw, { fresh = true } = {}) {
   return l;
 }
 
-// The sample lesson is added once, on the first visit.
-export async function seedSample() {
+// The example lesson (Unit 8, Second Conditional: slides with PowerPoint animations, sounds and
+// the ALT's script). It is a file of its own (about 20 MB), added once on the first visit.
+const EXAMPLE_URL = 'assets/examples/unit8-second-conditional.aialt.json';
+export async function addExample() {
+  const res = await fetch(EXAMPLE_URL);
+  if (!res.ok) throw new Error(`例のレッスンを読み込めませんでした（${res.status}）。`);
+  return saveLesson(normalizeLesson(await res.json()));
+}
+export async function seedExample() {
   let seeded = false;
   try { seeded = localStorage.getItem('aialt:seeded') === '1'; } catch {}
-  if (seeded) return;
-  await saveLesson(normalizeLesson(SAMPLE_LESSON));
+  if (seeded) return false;
   try { localStorage.setItem('aialt:seeded', '1'); } catch {}
+  try {
+    await addExample();
+  } catch (err) {
+    try { localStorage.removeItem('aialt:seeded'); } catch {}
+    throw err;
+  }
+  return true;
 }
-export const addSample = () => saveLesson(normalizeLesson(SAMPLE_LESSON));
+
+// Deletes everything AI-ALT keeps in this browser: the lessons, the API key and the settings
+// (microphone, speaker, volume). Used by "このブラウザのデータをすべて削除".
+export async function clearAllData() {
+  for (const s of [localStorage, sessionStorage]) {
+    try { Object.keys(s).filter((k) => k.startsWith('aialt:')).forEach((k) => s.removeItem(k)); } catch {}
+  }
+  if (dbp) { try { (await dbp).close(); } catch {} dbp = null; }
+  await new Promise((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(DB);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => resolve(); // finishes once other tabs of AI-ALT close
+  });
+}

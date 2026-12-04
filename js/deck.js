@@ -1,5 +1,5 @@
-// PowerPoint slides on the display: one picture per click step (made by
-// tools/pptx2aialt.py) and the click animations replayed on top of them.
+// Slides on the display: one picture per click step (from a PDF or pictures; the private
+// edition also replays PowerPoint click animations on top of them).
 //
 // For each click, the shapes that change are cut out of the next picture (only the
 // pixels that differ from the current one, so the background never moves) and
