@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI-ALT 実験：ブラウザ内で PowerPoint を変換</title>
+<script src="coi-serviceworker.js"></script>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 24px auto; padding: 0 16px; color: #223; }
+  h1 { font-size: 20px; }
+  pre { background: #f4f6fa; padding: 12px; border-radius: 8px; white-space: pre-wrap; font-size: 13px; }
+  button, label.btn { font-size: 15px; padding: 8px 14px; border-radius: 8px; border: 1px solid #99a; background: #fff; cursor: pointer; }
+  #pages img { width: 100%; border: 1px solid #ccd; margin: 6px 0; }
+</style>
+</head>
+<body>
+<h1>実験：ブラウザの中だけで PowerPoint を画像にする</h1>
+<p>このページはテスト用です。スライドはこのパソコンの中だけで変換され、どこにも送られません。</p>
+<p>
+  <button id="run">見本で試す</button>
+  <label class="btn">自分の .pptx で試す<input id="file" type="file" accept=".pptx,.ppt,.odp" hidden></label>
+</p>
+<pre id="log"></pre>
+<div id="pages"></div>
+<script type="module">
+const $ = s => document.querySelector(s);
+const log = (...a) => { $('#log').textContent += a.join(' ') + '\n'; };
+const T0 = performance.now();
+const sec = t => ((performance.now() - t) / 1000).toFixed(1) + '秒';
+window.LAB = { steps: {} };
+
+log('ブラウザ:', navigator.userAgent.match(/(Chrome|Edg|Firefox|Version)\/[\d.]+/g)?.join(' ') || navigator.userAgent);
+log('CPU:', navigator.hardwareConcurrency, ' メモリ:', navigator.deviceMemory ?? '?', 'GB  分離モード:', self.crossOriginIsolated);
+if (!self.crossOriginIsolated) log('（分離モードの準備のため、ページが一度だけ自動で読み直されることがあります）');
+
+async function gunzipUrl(url, label) {
+  const t = performance.now();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(url + ' ' + res.status);
+  const size = +res.headers.get('content-length') || 0;
+  const raw = await res.arrayBuffer();
+  const dl = (performance.now() - t) / 1000;
+  const t2 = performance.now();
+  const out = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  log(`  ${label}: ${(raw.byteLength / 1e6).toFixed(1)}MB 読み込み ${dl.toFixed(1)}秒` + (dl > 0 ? `（${(raw.byteLength / 1e6 / dl).toFixed(1)}MB/秒）` : '') + `・展開 ${sec(t2)}`);
+  LAB.steps[label] = dl;
+  return out;
+}
+
+let converter;
+async function engine() {
+  if (converter) return converter;
+  const t = performance.now();
+  log('変換エンジンを準備中…');
+  const [wasm, data, reg, bold] = await Promise.all([
+    gunzipUrl('engine/soffice.wasm.gz', 'エンジン本体'),
+    gunzipUrl('engine/soffice.data.gz', 'エンジンのデータ'),
+    gunzipUrl('engine/NotoSansJP-Regular.ttf.gz', '日本語フォント'),
+    gunzipUrl('engine/NotoSansJP-Bold.ttf.gz', '日本語フォント（太字）'),
+  ]);
+  const { WorkerBrowserConverter } = await import('./engine/browser.js');
+  const base = new URL('engine/', location).href;
+  const wasmUrl = URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' }));
+  const dataUrl = URL.createObjectURL(new Blob([data]));
+  const fonts = [{ filename: 'NotoSansJP-Regular.ttf', data: new Uint8Array(reg) }, { filename: 'NotoSansJP-Bold.ttf', data: new Uint8Array(bold) }];
+  const make = async () => {
+    const c = new WorkerBrowserConverter({
+      sofficeJs: base + 'soffice.js', sofficeWorkerJs: base + 'soffice.worker.js', sofficeWasm: wasmUrl, sofficeData: dataUrl,
+      browserWorkerJs: base + 'browser.worker.global.js',
+      fonts: fonts.map(f => ({ filename: f.filename, data: f.data.slice() })),
+    });
+    await c.initialize();
+    // LibreOffice keeps starting background threads for a moment after it says it's ready;
+    // converting straight away can freeze it.
+    await new Promise(r => setTimeout(r, 1500));
+    return c;
+  };
+  // Warm up with a tiny deck: a freeze here costs only a few seconds, not a real conversion.
+  const warm = new Uint8Array(await (await fetch('warmup.pptx')).arrayBuffer());
+  const ready = async () => {
+    for (let i = 1; i <= 5; i++) {
+      const c = await make();
+      const ok = await Promise.race([c.convert(warm.slice(), { outputFormat: 'pdf' }, 'x.pptx').then(() => true), new Promise(r => setTimeout(() => r(false), 4000))]).catch(() => false);
+      if (ok) return c;
+      log('  （準備運転で止まったので、やり直します）');
+      LAB.warmRestarts = (LAB.warmRestarts || 0) + 1;
+      try { c.worker?.terminate(); } catch {}
+    }
+    throw new Error('変換エンジンが動きませんでした');
+  };
+  converter = { make: ready, conv: await ready() };
+  LAB.ready = (performance.now() - t) / 1000;
+  log(`準備完了：${sec(t)}（ページを開いてから ${sec(T0)}）`);
+  return converter;
+}
+
+async function convert(bytes, name) {
+  const e = await engine();
+  const t = performance.now();
+  log(`「${name}」を変換中…`);
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    const r = await Promise.race([
+      e.conv.convert(bytes.slice(), { outputFormat: 'pdf' }, 'input.pptx'),
+      new Promise(res => setTimeout(() => res(null), 10000 + bytes.length / 1e5)),
+    ]).catch(err => (log('  エラー:', err.message), null));
+    if (r) {
+      log(`  変換できました：${sec(t)}` + (attempt > 1 ? `（${attempt}回目）` : ''));
+      LAB.convert = (performance.now() - t) / 1000;
+      await show(r.data);
+      return;
+    }
+    log('  止まったので、やり直します');
+    try { e.conv.worker?.terminate(); } catch {}
+    e.conv = await e.make();
+  }
+  log('  変換できませんでした');
+  LAB.failed = true;
+}
+
+async function show(pdfBytes) {
+  const pdfjs = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+  const doc = await pdfjs.getDocument({ data: pdfBytes }).promise;
+  log(`  ${doc.numPages} ページ`);
+  LAB.pages = doc.numPages;
+  $('#pages').innerHTML = '';
+  for (let i = 1; i <= Math.min(doc.numPages, 12); i++) {
+    const page = await doc.getPage(i);
+    const vp = page.getViewport({ scale: 1000 / page.getViewport({ scale: 1 }).width });
+    const c = document.createElement('canvas');
+    c.width = vp.width; c.height = vp.height;
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    const img = new Image(); img.src = c.toDataURL('image/jpeg', 0.85);
+    $('#pages').append(img);
+  }
+  LAB.done = true;
+}
+
+$('#run').onclick = async () => {
+  const bytes = new Uint8Array(await (await fetch('sample.pptx')).arrayBuffer());
+  await convert(bytes, '見本');
+};
+$('#file').onchange = async e => {
+  const f = e.target.files[0];
+  if (f) await convert(new Uint8Array(await f.arrayBuffer()), f.name);
+};
+if (new URLSearchParams(location.search).has('auto')) $('#run').click();
+</script>
+</body>
+</html>
