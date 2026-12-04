@@ -545,3 +545,33 @@ dialog:has(.pptx-convert) { width: min(500px, 94vw); max-height: 94vh; }
 .conv-steps li .sub { font-weight: 400; }
 @keyframes conv-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .conv-card, .conv-spark, .conv-steps li.now .ic { animation: none !important; } }
+
+/* Adjusting a converted slide: click screens and sounds (js/tune.js) */
+.tune { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.tune > summary { cursor: pointer; font-weight: 700; font-size: .9rem; color: var(--navy); width: fit-content; }
+.tune-body { margin-top: 10px; display: grid; gap: 10px; }
+.tune-h { font-weight: 700; font-size: .9rem; }
+.tune-h small { font-weight: 400; }
+.tune-steps { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 6px; }
+.tune-step { margin: 0; flex: 0 0 170px; display: grid; gap: 4px; justify-items: center; }
+.tune-step img { width: 170px; aspect-ratio: 16 / 9; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.tune-step figcaption { font-size: .78rem; font-weight: 700; color: var(--muted); }
+.tune-step-btns { display: flex; gap: 3px; }
+.tune-step-btns .btn { padding: 3px 7px; }
+.tune-snd { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; background: #FAFCFF; }
+.tune-snd-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: .85rem; }
+.tune-snd-ctl label { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-size: .85rem; }
+.tune-snd-ctl select, .tune-snd-ctl input[type=number] { width: auto; padding: 4px 6px; }
+.tune-snd-ctl input[type=number] { width: 4.5em; }
+.tune-snd-ctl input[type=range] { width: 110px; padding: 0; }
+.tune-snd-ctl input[type=checkbox] { width: auto; }
+.tune-foot { display: flex; flex-wrap: wrap; gap: 8px; }
+.linkish { font: inherit; background: none; border: 0; padding: 0; color: var(--navy); font-weight: 700; text-decoration: underline; cursor: pointer; }
+dialog:has(.fix-pick) { width: min(720px, 96vw); }
+.fix-list { max-height: 55vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.fix-row { display: grid; grid-template-columns: 1fr auto minmax(0, 240px); gap: 8px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: .88rem; }
+.fix-row:last-child { border-bottom: 0; }
+.fix-row label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.fix-row input[type=checkbox] { width: auto; }
+.fix-row select { padding: 4px 6px; font-size: .85rem; }
+.fix-row:has(input:checked) { background: var(--sun-soft); }

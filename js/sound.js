@@ -15,7 +15,7 @@ export class SoundPlayer {
   playAt(slide, slideIndex, at) {
     for (const snd of slide?.deck?.sounds || []) {
       if (snd.at !== at) continue;
-      this.later(snd.start, () => (snd.kind === 'track' ? this.track(snd, slideIndex) : this.effect(snd.src)));
+      this.later(snd.start, () => (snd.kind === 'track' ? this.track(snd, slideIndex) : this.effect(snd.src, false, snd.vol ?? 1)));
     }
   }
 
@@ -32,8 +32,8 @@ export class SoundPlayer {
     this.timers.add(id);
   }
 
-  effect(src, loop = false) {
-    const a = useSpeaker(new Audio(src));
+  effect(src, loop = false, vol = 1) {
+    const a = useSpeaker(new Audio(src), vol);
     a.loop = loop;
     this.effects.add(a);
     a.onended = () => { this.effects.delete(a); forgetSpeaker(a); };

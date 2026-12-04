@@ -153,6 +153,14 @@ python3 -m http.server 8765
 - Chrome・Edge 推奨。古いブラウザや変換できない環境では、PDF で書き出して入れてください。
 - `coi-serviceworker.js` は、変換に必要な設定（cross-origin isolation）を GitHub Pages でも有効にするためのものです。
 
+### 変換後の調整
+
+各スライドの「🛠 クリック画面と音を調整」で、次のことができます（PDF・画像で入れたスライドも同じ）。
+
+- クリック画面：消す（そのアニメーションと音は次のクリックにまとまる）・順番を入れ替える・画像か PDF の1ページと入れ替える
+- 音：いつ鳴らすか（何回目のクリックか）・遅らせる秒数・音量・くり返し・何枚先まで流すか・外す・試しに聞く・音声ファイルを足す
+- 文字の位置など見た目のずれは、PowerPoint で直して保存してから「🔄 直した PowerPoint から一部のスライドだけ入れ直す」。直したスライドだけ変換し直し、ほかのスライドや見出し・ALT へのメモはそのまま残ります。
+
 ### Mac の「変換係」（任意・PowerPoint 本体で変換）
 
 PowerPoint 本体で描いた見た目のまま入れたいときは、Mac に「変換係」を入れて、AI-ALT を `?helper=1` を付けて一度開きます（例：`https://shintaro101-tech.github.io/ai-alt/?helper=1`。やめるときは `?helper=0`）。変換係が使えないときは、自動でブラウザ内の変換になります。
@@ -178,4 +186,4 @@ tools/*.command, *.py   PowerPoint の変換係（Mac・任意）
 手元で開く.command       このMacで開く
 ```
 
-js/ の主なファイル：app.js（画面の切り替え）・home.js（レッスン一覧）・editor.js（レッスン編集・スライドの読み込み）・pptx.js（PowerPoint をクリックごとに分ける）・office.js（ブラウザ内の変換）・classroom.js（授業画面）・live.js（GPT-Live の接続）・api.js（API キーと中継サーバー）・devices.js（マイク・スピーカー・音量）・store.js（ブラウザへの保存と例のレッスン）
+js/ の主なファイル：app.js（画面の切り替え）・home.js（レッスン一覧）・editor.js（レッスン編集・スライドの読み込み）・pptx.js（PowerPoint をクリックごとに分ける）・office.js（ブラウザ内の変換）・tune.js（変換後の調整）・classroom.js（授業画面）・live.js（GPT-Live の接続）・api.js（API キーと中継サーバー）・devices.js（マイク・スピーカー・音量）・store.js（ブラウザへの保存と例のレッスン）
