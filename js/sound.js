@@ -65,6 +65,9 @@ export class SoundPlayer {
 
   // Moving to another slide: music ends where PowerPoint would end it.
   arrive(slideIndex) {
+    // Sounds still waiting for their delay belong to the slide being left.
+    for (const id of this.timers) clearTimeout(id);
+    this.timers.clear();
     for (const [id, t] of this.tracks) {
       if (slideIndex < t.first || slideIndex > t.last) this.stop(id, true);
     }
