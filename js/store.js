@@ -71,7 +71,7 @@ export function normalizeLesson(raw, { fresh = true } = {}) {
 // The example lesson (Unit 8, Second Conditional: slides with PowerPoint animations, closing music and
 // the ALT's script). It is a file of its own (about 22 MB), added once on the first visit.
 // Change ?v= when the file changes, so browsers don't keep the old one.
-const EXAMPLE_URL = 'assets/examples/unit8-second-conditional.aialt.json?v=2';
+const EXAMPLE_URL = 'assets/examples/unit8-second-conditional.aialt.json?v=3';
 export async function addExample() {
   const res = await fetch(EXAMPLE_URL);
   if (!res.ok) throw new Error(`例のレッスンを読み込めませんでした（${res.status}）。`);
