@@ -52,7 +52,7 @@ export function openKeyDialog(message = '') {
         <div class="price-box">
           <div class="price-main">💴 料金の目安：ALT とつないでいる間 <b>1分 約8〜10円</b></div>
           <ul>
-            <li>25分の授業なら <b>約200〜250円</b></li>
+            <li>50分の授業なら <b>約400〜500円</b><br><small>（50分間ずっと ALT とつなぎっぱなしにした場合）</small></li>
             <li>AI イラストは 1枚 <b>約7円</b>（図・グラフ・スケッチは無料）</li>
           </ul>
           <div class="price-when">
